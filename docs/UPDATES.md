@@ -1,0 +1,60 @@
+# PRTU Welfare — Updates & UI/UX Audit Log
+
+This document records product updates, UI/UX refinements, visual asset additions, and verification results over time.
+
+---
+
+## Release 2026-12-15 (Update 2) — Admin-Configurable Fund Settings
+- **Scope:** `src/types.ts`, `src/domain.ts`, `src/seed.ts`, `src/store.ts`, `src/screens/{Login,Home,Cases,CaseDetail,Members,Me}.tsx`, `src/domain.test.ts`, `docs/*`
+- **New Capability:** Added `FundSettings` on `DB` and an Admin-only `updateSettings` reducer action so Admins can edit `Monthly subscription (₹)`, `Active streak (months)`, `Minimum case amount (₹)`, `Maximum case amount (₹)`, and `Poll voting duration (days)` live from **Me → Fund settings** (with bounds validation, `Restore defaults`, and instant recalculation across every screen).
+- **Backward Compatibility:** `store.ts` automatically backfills default `settings` on existing browser `localStorage` data without discarding saved state.
+
+---
+
+## Release 2026-12-15 (Update) — Polling Duration Reduced to 3 Days
+- **Scope:** `src/domain.ts`, `src/seed.ts`, `src/domain.test.ts`, `README.md`, `docs/*`
+- **Domain Changes:** Updated `POLL_DAYS` from `7` to `3` days; adjusted seeded open poll (`c1007`) to open 1 day ago (2 days remaining) so the demo poll stays active on load; strengthened `domain.test.ts` to verify polls stay open at day 2 and auto-close at day 3.
+- **UI Copy:** `NewCase` approval banner and case history logs automatically read `POLL_DAYS` (`3 days`).
+
+---
+
+## Release 2026-12-15 — End-to-End UI/UX Audit, Bespoke Imagery & Astryx Purity Pass
+
+### Visual & Media Upgrades
+- **Replaced all external Unsplash URLs** with 10 locally bundled silver-gelatin editorial monochrome photographs in `public/images/` (`hero-teachers.jpg`, `banner-community.jpg`, all 7 `cat-*.jpg` category assets, and `handover-moment.jpg`).
+- **Added inverse brand monogram** (`public/brand-mark-inverse.svg`) and updated `LogoMark` in `src/ui.tsx` to use static vector `<img>` assets, resolving the final `astryx doctor` purity warning (`raw <svg>`).
+- **Seeded realistic case documents & handover proof** in `src/seed.ts` and `src/store.ts`:
+  - Category-accurate initial request document names (e.g., `wedding-invitation-estimate.pdf`, `college-fee-demand.pdf`, `flood-damage-assessment.pdf`, `death-certificate.pdf`) instead of `hospital-estimate.pdf` on every category.
+  - Bundled `district-handover-nims.jpg` (`/images/handover-moment.jpg`) on completed Case `#1001` so `DocGallery` and `Lightbox` work out of the box, with a safe non-destructive backfill for returning browsers in `src/store.ts`.
+
+### Screen-by-Screen UI/UX Fixes
+| Surface | File(s) | Improvements Made |
+| :--- | :--- | :--- |
+| **AppShell & Nav** | `src/App.tsx`, `src/ui.tsx` | Added scroll restoration on route change; added pending case count `Badge` on desktop `Cases` nav; surfaced signed-in user name + role beside desktop avatar; added pending/dues `StatusDot` indicators on mobile bottom tabs; enforced dark scrim `<MediaTheme mode="dark">` inside `PhotoBanner`; added `isPriority` eager loading for LCP hero banners; improved `DocGallery` captions and photo counts. |
+| **Login** | `src/screens/Login.tsx` | Switched to bespoke teacher hero photo (`16/10` ratio to keep demo accounts above the fold on mobile), used inverse monogram on dark scrim, and added clear per-role capability hints on every account row. |
+| **Home** | `src/screens/Home.tsx` | Added role greeting subtitle + contextual quick CTA (`Pay ₹...` or `New case`); made Hero 3-stat grid responsive (`minWidth: 96, max: 3`); added visible `x / 12 mo` progress labels & dues highlight on membership card; added per-poll vote state cues (`Voted Yes`, `Needs your vote`, `Your case`) and `All cases` link; made Recent Transactions rows clickable (`isLinked`); removed unused `byId` variable. |
+| **Cases & New Case** | `src/screens/Cases.tsx` | Added live tab count badges; added applicant name & category to case rows; added empty-state recovery CTAs; fixed critical dark-on-dark banner contrast bug on `NewCase`; cleared validation errors on input; added multi-error summary `Banner`; synced `Relation` ↔ `Beneficiary name`; added live description character count and approval-flow info `Banner`. |
+| **Case Detail** | `src/screens/CaseDetail.tsx` | Made `PollResult` stats (`minWidth: 110, max: 4`) and `VotePanel` buttons (`minWidth: 96, max: 3`) responsive with `aria-pressed`; added semantic poll pass/fail header & progress variant; made applicant name clickable; surfaced management's evidence request note inside a warning `Banner` on `evidence` cases; added semantic `StatusDot` timeline markers to Case History; added field hints and disabled submit guards for missing evidence/handover photos. |
+| **Ledger** | `src/screens/Ledger.tsx` | Made Hero 3-stat grid responsive; added full-text search (member, case, month, UTR ref), live match count, and empty-state reset CTA; added semantic green/red directional icons (`ArrowDownLeftIcon` / `ArrowUpRightIcon`) for credits vs disbursements. |
+| **Members & PaySheet** | `src/screens/Members.tsx` | Added unpaid dues indicator (`· N due`) in directory rows; added empty-state reset CTA; showed `Member since` to all viewers while keeping phone numbers restricted to officials; framed Treasurer/Admin `Record payment` inside a clear dues card; added date range, hover tooltips, `Before joining` legend item, and non-active progress bar to `MembershipCard`; fixed `PaySheet` to pre-select all due months with `Select all` / `Clear all` toggle and 0-selection submit guard. |
+| **Me** | `src/screens/Me.tsx` | Added `Member since` context; replaced disabled `Pay now` button when dues are ₹0 with a positive `Up to date` indicator; separated `Account & demo` controls below a `Divider`. |
+
+### Verification Snapshot
+- `npm run build` (`tsc --noEmit && vite build`): **Passed** (0 TypeScript errors, all 10 images + inverse SVG verified in `dist/`).
+- `npm test` (`vitest run`): **Passed** (8/8 unit tests in `src/domain.test.ts`).
+- `npx astryx doctor --built .`: **Passed** (26 pass, 0 fail; `built-astryx-purity` 100% clean across all 10 JSX files).
+
+---
+
+## Update Entry Template (For Future Changes)
+
+When shipping a new change, append a dated section above this template:
+
+```markdown
+## Release YYYY-MM-DD — <Short Title>
+- **Scope:** <Screens / modules touched>
+- **UI/UX Changes:** <Summary of user-facing changes>
+- **Domain / Data Changes:** <Any rule or schema changes>
+- **Assets Added/Updated:** <Paths under public/images/ or themes>
+- **Verification:** `npm run build` / `npm test` / `npx astryx doctor --built .`
+```
