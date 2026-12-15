@@ -1686,6 +1686,81 @@
     --_container-radius-end-end: initial;
   }
 
+  .astryx-card[data-variant="dock-shell"] {
+    border-radius: 9999px;
+    background-color: color-mix(in srgb, var(--color-background-card) 94%, transparent);
+    backdrop-filter: blur(20px) saturate(165%);
+    -webkit-backdrop-filter: blur(20px) saturate(165%);
+    border-width: 1px;
+    border-style: solid;
+    border-color: color-mix(in srgb, var(--color-border) 88%, transparent);
+    box-shadow: 0 14px 32px -6px color-mix(in srgb, var(--color-text-primary) 18%, transparent), 0 4px 12px -2px color-mix(in srgb, var(--color-text-primary) 8%, transparent);
+    --_card-radius: 9999px;
+    --_container-radius-top-left: 9999px;
+    --_container-radius-top-right: 9999px;
+    --_container-radius-bottom-right: 9999px;
+    --_container-radius-bottom-left: 9999px;
+    --_container-radius-start-start: initial;
+    --_container-radius-start-end: initial;
+    --_container-radius-end-start: initial;
+    --_container-radius-end-end: initial;
+  }
+
+  .astryx-card[data-variant="dock-track"] {
+    border-radius: 9999px;
+    background-color: color-mix(in srgb, var(--color-background-muted) 84%, transparent);
+    border-width: 0px;
+    box-shadow: inset 0 2px 6px color-mix(in srgb, var(--color-text-primary) 8%, transparent);
+    --_card-radius: 9999px;
+    --_container-radius-top-left: 9999px;
+    --_container-radius-top-right: 9999px;
+    --_container-radius-bottom-right: 9999px;
+    --_container-radius-bottom-left: 9999px;
+    --_container-radius-start-start: initial;
+    --_container-radius-start-end: initial;
+    --_container-radius-end-start: initial;
+    --_container-radius-end-end: initial;
+  }
+
+  .astryx-card[data-variant="dock-tab"] {
+    border-radius: 9999px;
+    background-color: transparent;
+    border-width: 0px;
+    box-shadow: none;
+    color: var(--color-text-secondary);
+    min-width: 0px;
+    min-height: 62px;
+    --_card-radius: 9999px;
+    --_container-radius-top-left: 9999px;
+    --_container-radius-top-right: 9999px;
+    --_container-radius-bottom-right: 9999px;
+    --_container-radius-bottom-left: 9999px;
+    --_container-radius-start-start: initial;
+    --_container-radius-start-end: initial;
+    --_container-radius-end-start: initial;
+    --_container-radius-end-end: initial;
+  }
+
+  .astryx-card[data-variant="dock-tab-active"] {
+    border-radius: 9999px;
+    background-color: var(--color-text-primary);
+    background-image: linear-gradient(180deg, color-mix(in srgb, var(--color-background-card) 18%, transparent) 0%, transparent 58%);
+    border-width: 0px;
+    color: var(--color-background-card);
+    box-shadow: 0 8px 18px -4px color-mix(in srgb, var(--color-text-primary) 42%, transparent);
+    min-width: 0px;
+    min-height: 62px;
+    --_card-radius: 9999px;
+    --_container-radius-top-left: 9999px;
+    --_container-radius-top-right: 9999px;
+    --_container-radius-bottom-right: 9999px;
+    --_container-radius-bottom-left: 9999px;
+    --_container-radius-start-start: initial;
+    --_container-radius-start-end: initial;
+    --_container-radius-end-start: initial;
+    --_container-radius-end-end: initial;
+  }
+
   .astryx-section {
     --astryx-section-padding: var(--spacing-3);
   }
@@ -1715,9 +1790,8 @@
   }
 
   .astryx-layout-footer {
-    background-color: color-mix(in srgb, var(--color-background-card) 80%, transparent);
-    backdrop-filter: blur(18px) saturate(165%);
-    -webkit-backdrop-filter: blur(18px) saturate(165%);
+    background-color: transparent;
+    padding-bottom: env(safe-area-inset-bottom);
   }
 
   .astryx-clickable-card {

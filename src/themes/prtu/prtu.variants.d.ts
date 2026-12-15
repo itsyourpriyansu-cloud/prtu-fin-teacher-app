@@ -32,5 +32,9 @@ declare module '@astryxdesign/core/Card' {
     'contrib-missed': true;
     'protected-surface': true;
     'gpay-poll': true;
+    'dock-shell': true;
+    'dock-track': true;
+    'dock-tab': true;
+    'dock-tab-active': true;
   }
 }

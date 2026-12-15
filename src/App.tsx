@@ -5,8 +5,10 @@ import {Badge} from '@astryxdesign/core/Badge';
 import {Button} from '@astryxdesign/core/Button';
 import {Card} from '@astryxdesign/core/Card';
 import {Center} from '@astryxdesign/core/Center';
+import {ClickableCard} from '@astryxdesign/core/ClickableCard';
 import {Divider} from '@astryxdesign/core/Divider';
 import {EmptyState} from '@astryxdesign/core/EmptyState';
+import {Grid} from '@astryxdesign/core/Grid';
 import {Heading} from '@astryxdesign/core/Heading';
 import {Icon} from '@astryxdesign/core/Icon';
 import {IconButton} from '@astryxdesign/core/IconButton';
@@ -15,11 +17,10 @@ import {Link} from '@astryxdesign/core/Link';
 import {List, ListItem} from '@astryxdesign/core/List';
 import {Popover} from '@astryxdesign/core/Popover';
 import {SegmentedControl, SegmentedControlItem} from '@astryxdesign/core/SegmentedControl';
-import {StatusDot} from '@astryxdesign/core/StatusDot';
-import {Tab, TabList} from '@astryxdesign/core/TabList';
 import {Text} from '@astryxdesign/core/Text';
 import {Token} from '@astryxdesign/core/Token';
 import {TopNav, TopNavHeading, TopNavItem} from '@astryxdesign/core/TopNav';
+import {useMediaQuery} from '@astryxdesign/core/hooks';
 import {useTheme} from '@astryxdesign/core/theme';
 import {useToast} from '@astryxdesign/core/Toast';
 import {
@@ -191,6 +192,7 @@ export function App() {
 
 function Shell({db, me, path}: {db: DB; me: Member; path: string}) {
   const {readNotifIds, notifPrefs} = useStore();
+  const isCompactPhone = useMediaQuery('(max-width: 420px)', false);
   const {status} = derive(db);
   const st = status.get(me.id)!;
   const tasks = tasksFor(db, me, st);
@@ -230,7 +232,7 @@ function Shell({db, me, path}: {db: DB; me: Member; path: string}) {
       <Layout
         height="fill"
         contentWidth={720}
-        content={<LayoutContent key={path} padding={5}>{screen}</LayoutContent>}
+        content={<LayoutContent key={path} padding={isCompactPhone ? 4 : 5}>{screen}</LayoutContent>}
         footer={<PhoneTabs path={path} caseTasks={caseTasks} duesCount={duesCount} />}
       />
     </AppShell>
@@ -470,32 +472,61 @@ function UserNavButton({me}: {me: Member}) {
   );
 }
 
-/** Bottom tab bar on phones, the way native finance apps navigate. */
+/** Floating sculpted pill dock on phones & compact screens — large tap targets, crisp icons + labels, active dark capsule. */
 function PhoneTabs({path, caseTasks, duesCount}: {path: string; caseTasks: number; duesCount: number}) {
   const {isMobile} = useAppShellMobile();
+  const isVeryNarrow = useMediaQuery('(max-width: 374px)', false);
   if (!isMobile) return null;
+  const activeKey = section(path);
   return (
-    <LayoutFooter hasDivider padding={1} label="Main">
-      <TabList value={section(path)} onChange={(v) => (location.hash = NAV.find((n) => n.key === v)!.href.slice(1))} layout="fill" size="lg">
-        {NAV.map((n) => (
-          <Tab
-            key={n.key}
-            value={n.key}
-            label={n.label}
-            isLabelHidden
-            href={n.href}
-            icon={<Icon icon={n.icon} />}
-            selectedIcon={<Icon icon={n.solid} />}
-            endContent={
-              n.key === 'cases' && caseTasks > 0
-                ? <StatusDot variant="accent" label={`${caseTasks} pending`} />
-                : n.key === 'me' && duesCount > 0
-                  ? <StatusDot variant="warning" label={`${duesCount} due`} />
-                  : undefined
-            }
-          />
-        ))}
-      </TabList>
+    <LayoutFooter padding={0} label="Main">
+      <VStack paddingInline={isVeryNarrow ? 2 : 3} paddingBlockStart={1} paddingBlockEnd={3} hAlign="center">
+        <Card variant="dock-shell" padding={1.5} width="100%" maxWidth={440}>
+          <Card variant="dock-track" padding={1}>
+            <Grid columns={5} gap={0.5}>
+              {NAV.map((n) => {
+                const isSelected = activeKey === n.key;
+                const count =
+                  n.key === 'cases' ? caseTasks : n.key === 'me' ? duesCount : 0;
+                return (
+                  <ClickableCard
+                    key={n.key}
+                    variant={isSelected ? 'dock-tab-active' : 'dock-tab'}
+                    padding={1}
+                    label={count > 0 ? `${n.label} (${count})` : n.label}
+                    href={n.href}
+                    aria-current={isSelected ? 'page' : undefined}
+                  >
+                    <VStack gap={0.5} hAlign="center" vAlign="center" height="100%">
+                      <HStack gap={0.5} vAlign="center" hAlign="center">
+                        <Icon
+                          icon={isSelected ? n.solid : n.icon}
+                          size={isVeryNarrow ? 'md' : 'lg'}
+                          color="inherit"
+                        />
+                        {count > 0 && (
+                          <Badge
+                            label={String(count)}
+                            variant={n.key === 'me' ? 'orange' : 'blue'}
+                          />
+                        )}
+                      </HStack>
+                      <Text
+                        type="supporting"
+                        color="inherit"
+                        weight={isSelected ? 'semibold' : 'medium'}
+                        textWrap="nowrap"
+                      >
+                        {n.label}
+                      </Text>
+                    </VStack>
+                  </ClickableCard>
+                );
+              })}
+            </Grid>
+          </Card>
+        </Card>
+      </VStack>
     </LayoutFooter>
   );
 }

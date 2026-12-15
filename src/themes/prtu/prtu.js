@@ -638,6 +638,41 @@ export const prtuTheme = {
         "borderColor": "color-mix(in srgb, var(--color-border) 90%, transparent)",
         "boxShadow": "var(--shadow-low)",
         "overflow": "hidden"
+      },
+      "variant:dock-shell": {
+        "borderRadius": "9999px",
+        "backgroundColor": "color-mix(in srgb, var(--color-background-card) 94%, transparent)",
+        "backdropFilter": "blur(20px) saturate(165%)",
+        "WebkitBackdropFilter": "blur(20px) saturate(165%)",
+        "borderWidth": "1px",
+        "borderStyle": "solid",
+        "borderColor": "color-mix(in srgb, var(--color-border) 88%, transparent)",
+        "boxShadow": "0 14px 32px -6px color-mix(in srgb, var(--color-text-primary) 18%, transparent), 0 4px 12px -2px color-mix(in srgb, var(--color-text-primary) 8%, transparent)"
+      },
+      "variant:dock-track": {
+        "borderRadius": "9999px",
+        "backgroundColor": "color-mix(in srgb, var(--color-background-muted) 84%, transparent)",
+        "borderWidth": "0px",
+        "boxShadow": "inset 0 2px 6px color-mix(in srgb, var(--color-text-primary) 8%, transparent)"
+      },
+      "variant:dock-tab": {
+        "borderRadius": "9999px",
+        "backgroundColor": "transparent",
+        "borderWidth": "0px",
+        "boxShadow": "none",
+        "color": "var(--color-text-secondary)",
+        "minWidth": "0px",
+        "minHeight": "62px"
+      },
+      "variant:dock-tab-active": {
+        "borderRadius": "9999px",
+        "backgroundColor": "var(--color-text-primary)",
+        "backgroundImage": "linear-gradient(180deg, color-mix(in srgb, var(--color-background-card) 18%, transparent) 0%, transparent 58%)",
+        "borderWidth": "0px",
+        "color": "var(--color-background-card)",
+        "boxShadow": "0 8px 18px -4px color-mix(in srgb, var(--color-text-primary) 42%, transparent)",
+        "minWidth": "0px",
+        "minHeight": "62px"
       }
     },
     "section": {
@@ -675,9 +710,8 @@ export const prtuTheme = {
     },
     "layout-footer": {
       "base": {
-        "backgroundColor": "color-mix(in srgb, var(--color-background-card) 80%, transparent)",
-        "backdropFilter": "blur(18px) saturate(165%)",
-        "WebkitBackdropFilter": "blur(18px) saturate(165%)"
+        "backgroundColor": "transparent",
+        "paddingBottom": "env(safe-area-inset-bottom)"
       }
     },
     "clickable-card": {
