@@ -3,6 +3,7 @@ import {flushSync} from 'react-dom';
 import {AppShell, useAppShellMobile} from '@astryxdesign/core/AppShell';
 import {Badge} from '@astryxdesign/core/Badge';
 import {Button} from '@astryxdesign/core/Button';
+import {Card} from '@astryxdesign/core/Card';
 import {Center} from '@astryxdesign/core/Center';
 import {Divider} from '@astryxdesign/core/Divider';
 import {EmptyState} from '@astryxdesign/core/EmptyState';
@@ -17,6 +18,7 @@ import {SegmentedControl, SegmentedControlItem} from '@astryxdesign/core/Segment
 import {StatusDot} from '@astryxdesign/core/StatusDot';
 import {Tab, TabList} from '@astryxdesign/core/TabList';
 import {Text} from '@astryxdesign/core/Text';
+import {Token} from '@astryxdesign/core/Token';
 import {TopNav, TopNavHeading, TopNavItem} from '@astryxdesign/core/TopNav';
 import {useTheme} from '@astryxdesign/core/theme';
 import {useToast} from '@astryxdesign/core/Toast';
@@ -26,7 +28,9 @@ import {
   BellIcon,
   CheckCircleIcon,
   ChevronRightIcon,
+  DocumentTextIcon,
   ExclamationTriangleIcon,
+  HandThumbUpIcon,
   HomeIcon,
   InboxStackIcon,
   InformationCircleIcon,
@@ -34,6 +38,7 @@ import {
   SunIcon,
   UserCircleIcon,
   UserGroupIcon,
+  WalletIcon,
   XCircleIcon,
 } from '@heroicons/react/24/outline';
 import {
@@ -337,13 +342,36 @@ function NotificationBell({items, readIds}: {items: NotificationItem[]; readIds:
               <List hasDividers>
                 {visible.slice(0, 8).map((n) => {
                   const isUnread = !readIds.has(n.id);
+                  const notifIcon =
+                    n.category === 'polls' ? HandThumbUpIcon : n.category === 'dues' ? WalletIcon : DocumentTextIcon;
+                  const tileVariant = !isUnread
+                    ? 'muted'
+                    : n.tone === 'success'
+                      ? 'green'
+                      : n.tone === 'warning'
+                        ? 'yellow'
+                        : n.tone === 'error'
+                          ? 'red'
+                          : 'blue';
+                  const iconColor = !isUnread
+                    ? 'secondary'
+                    : n.tone === 'success'
+                      ? 'success'
+                      : n.tone === 'warning'
+                        ? 'warning'
+                        : n.tone === 'error'
+                          ? 'error'
+                          : 'accent';
                   return (
                     <ListItem
                       key={n.id}
                       label={
-                        <Text weight={isUnread ? 'semibold' : 'medium'} textWrap="pretty">
-                          {n.title}
-                        </Text>
+                        <HStack gap={1.5} vAlign="center" wrap="wrap">
+                          <Text weight={isUnread ? 'semibold' : 'medium'} textWrap="pretty">
+                            {n.title}
+                          </Text>
+                          {isUnread && n.kind === 'action' && <Token size="sm" color="blue" label="Action" />}
+                        </HStack>
                       }
                       description={
                         <VStack gap={0.5}>
@@ -356,11 +384,11 @@ function NotificationBell({items, readIds}: {items: NotificationItem[]; readIds:
                         </VStack>
                       }
                       startContent={
-                        <StatusDot
-                          variant={isUnread ? n.tone : 'neutral'}
-                          label={isUnread ? 'Unread' : 'Read'}
-                          isPulsing={isUnread && n.kind === 'action'}
-                        />
+                        <Card variant={tileVariant} width={36} height={36} padding={0}>
+                          <HStack width="100%" height="100%" hAlign="center" vAlign="center">
+                            <Icon icon={notifIcon} size="sm" color={iconColor} />
+                          </HStack>
+                        </Card>
                       }
                       endContent={<Icon icon={ChevronRightIcon} size="sm" color="secondary" />}
                       href={n.href}

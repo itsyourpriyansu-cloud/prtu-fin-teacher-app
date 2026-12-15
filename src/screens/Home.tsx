@@ -14,10 +14,16 @@ import {List, ListItem} from '@astryxdesign/core/List';
 import {ProgressBar} from '@astryxdesign/core/ProgressBar';
 import {StatusDot} from '@astryxdesign/core/StatusDot';
 import {Text} from '@astryxdesign/core/Text';
+import {Token, type TokenColor} from '@astryxdesign/core/Token';
 import {
+  BanknotesIcon,
+  CameraIcon,
+  CheckBadgeIcon,
   CheckCircleIcon,
   CheckIcon,
   ChevronRightIcon,
+  ClipboardDocumentCheckIcon,
+  DocumentArrowUpIcon,
   HandThumbDownIcon,
   HandThumbUpIcon,
   PlusIcon,
@@ -25,12 +31,23 @@ import {
 } from '@heroicons/react/24/outline';
 import {LedgerRow, TransactionReceiptSheet} from './Ledger';
 import {PaySheet} from './Members';
-import {CATEGORY_LABEL, getSettings, inr, lastPoll, monthKey, tally, tasksFor} from '../domain';
+import {CATEGORY_LABEL, getSettings, inr, lastPoll, monthKey, tally, tasksFor, type TaskKind} from '../domain';
 import {act, derive} from '../store';
 import {ago, CATEGORY_PHOTO, MemberAvatar, photo, RoleToken, TreasuryBento} from '../ui';
 import type {Case, DB, LedgerEntry, Member, Vote} from '../types';
 
 const VOTE_LABEL: Record<Vote, string> = {yes: 'Yes', no: 'No', na: 'N/A'};
+
+const TASK_STYLE: Record<TaskKind, {color: TokenColor; icon: typeof WalletIcon; context: string}> = {
+  dues: {color: 'orange', icon: WalletIcon, context: 'Monthly subscription'},
+  vote: {color: 'blue', icon: HandThumbUpIcon, context: 'Open poll'},
+  approve: {color: 'purple', icon: CheckBadgeIcon, context: 'New request'},
+  sanction: {color: 'purple', icon: CheckBadgeIcon, context: 'Awaiting sanction'},
+  review: {color: 'orange', icon: ClipboardDocumentCheckIcon, context: 'Poll not passed'},
+  evidence: {color: 'red', icon: DocumentArrowUpIcon, context: 'Evidence needed'},
+  disburse: {color: 'green', icon: BanknotesIcon, context: 'Ready to disburse'},
+  handover: {color: 'teal', icon: CameraIcon, context: 'Ready for handover'},
+};
 
 export function Home({db, me}: {db: DB; me: Member}) {
   const {balance, byId, status} = derive(db);
@@ -152,18 +169,62 @@ export function Home({db, me}: {db: DB; me: Member}) {
             <Heading level={2}>Needs your attention</Heading>
             <Badge label={String(tasks.length)} variant="orange" />
           </HStack>
-          <Card padding={0} elevation="low">
-            <List hasDividers>
-              {tasks.map((t, i) => (
-                <ListItem
-                  key={`${t.href}-${i}`}
-                  label={t.text}
-                  description={t.sub}
-                  startContent={<StatusDot variant="accent" label="To do" isPulsing />}
-                  endContent={chevron}
-                  href={t.href}
-                />
-              ))}
+          <Card variant="gpay-poll" padding={0}>
+            <List hasDividers density="spacious">
+              {tasks.map((t, i) => {
+                const kase = t.caseId ? db.cases.find((x) => x.id === t.caseId) : undefined;
+                const applicant = kase ? byId.get(kase.memberId) : undefined;
+                const meta = TASK_STYLE[t.kind];
+                const isDues = t.kind === 'dues';
+                return (
+                  <ListItem
+                    key={`${t.href}-${i}`}
+                    startContent={
+                      applicant ? (
+                        <MemberAvatar id={applicant.id} name={applicant.name} size="md" tooltip={false} />
+                      ) : (
+                        <Card variant={isDues ? 'yellow' : 'muted'} width={40} height={40} padding={0}>
+                          <HStack width="100%" height="100%" hAlign="center" vAlign="center">
+                            <Icon icon={meta.icon} size="sm" color={isDues ? 'warning' : 'accent'} />
+                          </HStack>
+                        </Card>
+                      )
+                    }
+                    label={
+                      <Text weight="semibold" textWrap="pretty">
+                        {kase ? kase.title : 'Monthly subscription dues'}
+                      </Text>
+                    }
+                    description={
+                      <Text type="supporting" color="secondary" textWrap="pretty">
+                        {applicant
+                          ? `${applicant.name} · ${meta.context}`
+                          : t.sub ?? meta.context}
+                      </Text>
+                    }
+                    endContent={
+                      <HStack gap={2} vAlign="center">
+                        <VStack gap={1} hAlign="end">
+                          {t.amount !== undefined && (
+                            <Text weight="bold" hasTabularNumbers textWrap="nowrap">
+                              {inr(t.amount)}
+                            </Text>
+                          )}
+                          <Token
+                            size="sm"
+                            color={meta.color}
+                            icon={<Icon icon={meta.icon} size="xsm" color="inherit" />}
+                            label={t.cta}
+                          />
+                        </VStack>
+                        {chevron}
+                      </HStack>
+                    }
+                    onClick={isDues ? () => setPaying(true) : undefined}
+                    href={isDues ? undefined : t.href}
+                  />
+                );
+              })}
             </List>
           </Card>
         </VStack>

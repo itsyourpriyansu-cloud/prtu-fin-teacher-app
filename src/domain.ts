@@ -329,24 +329,44 @@ export function reduce(db0: DB, actorId: string, a: Action, now = new Date()): D
   return db;
 }
 
-export interface Task { text: string; href: string; sub?: string }
+export type TaskKind = 'dues' | 'vote' | 'approve' | 'sanction' | 'review' | 'evidence' | 'disburse' | 'handover';
+
+export interface Task {
+  text: string;
+  href: string;
+  sub?: string;
+  kind: TaskKind;
+  cta: string;
+  caseId?: string;
+  amount?: number;
+}
 
 /** What the signed-in user should do next, across their roles. */
 export function tasksFor(db: DB, me: Member, st: MemberStatus, now = new Date()): Task[] {
   const { fee } = getSettings(db);
   const t: Task[] = [];
-  if (st.dues.length) t.push({ text: `Pay ${st.dues.length} month${st.dues.length > 1 ? 's' : ''} of subscription · ${inr(st.dues.length * fee)}`, href: '#/me' });
+  if (st.dues.length) {
+    const amount = st.dues.length * fee;
+    t.push({
+      kind: 'dues',
+      cta: 'Pay',
+      amount,
+      text: `Pay ${st.dues.length} month${st.dues.length > 1 ? 's' : ''} of subscription · ${inr(amount)}`,
+      sub: `${st.dues.length} month${st.dues.length > 1 ? 's' : ''} unpaid`,
+      href: '#/me',
+    });
+  }
   for (const c of db.cases) {
     const own = c.memberId === me.id, href = `#/cases/${c.id}`, sub = `#${c.no} · ${c.title}`;
     const p = lastPoll(c);
-    if (own && c.status === 'evidence') t.push({ text: 'Upload supporting evidence', href, sub });
+    if (own && c.status === 'evidence') t.push({ kind: 'evidence', cta: 'Upload', caseId: c.id, amount: c.amount, text: 'Upload supporting evidence', href, sub });
     if (own) continue;
-    if (c.status === 'polling' && st.active && p && !p.votes[me.id] && now.toISOString() < p.endsAt) t.push({ text: 'Cast your vote', href, sub });
-    if (OFFICE.includes(me.role) && c.status === 'submitted') t.push({ text: 'Approve case for poll', href, sub });
-    if (OFFICE.includes(me.role) && c.status === 'sanction' && !c.sanction[me.role as 'president' | 'secretary'])t.push({ text: 'Approve disbursement', href, sub });
-    if (MANAGEMENT.includes(me.role) && c.status === 'review') t.push({ text: 'Review case (poll not passed)', href, sub });
-    if (me.role === 'treasurer' && c.status === 'disbursement') t.push({ text: `Disburse ${inr(c.amount)}`, href, sub });
-    if (me.role === 'committee' && c.status === 'handover') t.push({ text: 'Hand over money & capture photos', href, sub });
+    if (c.status === 'polling' && st.active && p && !p.votes[me.id] && now.toISOString() < p.endsAt) t.push({ kind: 'vote', cta: 'Vote', caseId: c.id, amount: c.amount, text: 'Cast your vote', href, sub });
+    if (OFFICE.includes(me.role) && c.status === 'submitted') t.push({ kind: 'approve', cta: 'Approve', caseId: c.id, amount: c.amount, text: 'Approve case for poll', href, sub });
+    if (OFFICE.includes(me.role) && c.status === 'sanction' && !c.sanction[me.role as 'president' | 'secretary']) t.push({ kind: 'sanction', cta: 'Sanction', caseId: c.id, amount: c.amount, text: 'Approve disbursement', href, sub });
+    if (MANAGEMENT.includes(me.role) && c.status === 'review') t.push({ kind: 'review', cta: 'Review', caseId: c.id, amount: c.amount, text: 'Review case (poll not passed)', href, sub });
+    if (me.role === 'treasurer' && c.status === 'disbursement') t.push({ kind: 'disburse', cta: 'Disburse', caseId: c.id, amount: c.amount, text: `Disburse ${inr(c.amount)}`, href, sub });
+    if (me.role === 'committee' && c.status === 'handover') t.push({ kind: 'handover', cta: 'Hand over', caseId: c.id, amount: c.amount, text: 'Hand over money & capture photos', href, sub });
   }
   return t;
 }
