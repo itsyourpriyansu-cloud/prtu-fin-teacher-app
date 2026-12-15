@@ -1,5 +1,4 @@
 import {useState, type FormEvent} from 'react';
-import {Banner} from '@astryxdesign/core/Banner';
 import {Button} from '@astryxdesign/core/Button';
 import {Card} from '@astryxdesign/core/Card';
 import {Center} from '@astryxdesign/core/Center';
@@ -152,7 +151,7 @@ export function Login({db}: {db: DB}) {
                     <Heading level={2}>Sign in with mobile number</Heading>
                   </HStack>
                   <Text type="supporting" color="secondary" textWrap="pretty">
-                    Enter any registered PRTU teacher&apos;s 10-digit mobile number. Demo numbers: 98480 00001 to 98480 00008 (OTP: {DEMO_OTP}).
+                    Enter your registered 10-digit mobile number.
                   </Text>
                 </VStack>
 
@@ -260,18 +259,7 @@ export function Login({db}: {db: DB}) {
 
         {/* One-Tap Demo Accounts Directory */}
         <VStack gap={3}>
-          <VStack gap={1}>
-            <Heading level={2} textWrap="balance">Quick demo accounts</Heading>
-            <Text type="supporting" color="secondary" textWrap="pretty">
-              Tap any teacher to sign in immediately, or use &quot;OTP&quot; to test their phone number in the login form above. Active status unlocks after {cfg.activeAfter} continuous month{cfg.activeAfter === 1 ? '' : 's'} paid.
-            </Text>
-          </VStack>
-
-          <Banner
-            status="info"
-            title="Demo OTP for all registered numbers: 123456"
-            description="All 60 seeded teachers (and any new member added by Admin) can sign in using their 10-digit mobile number."
-          />
+          <Heading level={2} textWrap="balance">Quick demo accounts</Heading>
 
           <HStack gap={2} wrap="wrap">
             <Token size="sm" label="All roles" color={group === 'all' ? 'blue' : 'default'} onClick={() => setGroup('all')} />
