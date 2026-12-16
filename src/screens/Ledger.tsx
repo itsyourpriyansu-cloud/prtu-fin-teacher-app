@@ -199,7 +199,8 @@ export function Ledger({db}: {db: DB}) {
           <Button
             label="Export CSV"
             variant="secondary"
-            size={isPhone ? 'md' : 'md'}
+            size={isPhone ? 'lg' : 'md'}
+            width={isPhone ? 'full' : undefined}
             icon={<Icon icon={ArrowDownTrayIcon} />}
             isDisabled={rows.length === 0}
             onClick={exportCsv}

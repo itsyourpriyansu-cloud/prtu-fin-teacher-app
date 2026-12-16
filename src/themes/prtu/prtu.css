@@ -1687,7 +1687,7 @@
   }
 
   .astryx-card[data-variant="dock-shell"] {
-    border-radius: 9999px;
+    border-radius: var(--radius-container);
     background-color: color-mix(in srgb, var(--color-background-card) 94%, transparent);
     backdrop-filter: blur(20px) saturate(165%);
     -webkit-backdrop-filter: blur(20px) saturate(165%);
@@ -1695,11 +1695,11 @@
     border-style: solid;
     border-color: color-mix(in srgb, var(--color-border) 88%, transparent);
     box-shadow: 0 14px 32px -6px color-mix(in srgb, var(--color-text-primary) 18%, transparent), 0 4px 12px -2px color-mix(in srgb, var(--color-text-primary) 8%, transparent);
-    --_card-radius: 9999px;
-    --_container-radius-top-left: 9999px;
-    --_container-radius-top-right: 9999px;
-    --_container-radius-bottom-right: 9999px;
-    --_container-radius-bottom-left: 9999px;
+    --_card-radius: var(--radius-container);
+    --_container-radius-top-left: var(--radius-container);
+    --_container-radius-top-right: var(--radius-container);
+    --_container-radius-bottom-right: var(--radius-container);
+    --_container-radius-bottom-left: var(--radius-container);
     --_container-radius-start-start: initial;
     --_container-radius-start-end: initial;
     --_container-radius-end-start: initial;
@@ -1707,15 +1707,15 @@
   }
 
   .astryx-card[data-variant="dock-track"] {
-    border-radius: 9999px;
+    border-radius: var(--radius-element);
     background-color: color-mix(in srgb, var(--color-background-muted) 84%, transparent);
     border-width: 0px;
     box-shadow: inset 0 2px 6px color-mix(in srgb, var(--color-text-primary) 8%, transparent);
-    --_card-radius: 9999px;
-    --_container-radius-top-left: 9999px;
-    --_container-radius-top-right: 9999px;
-    --_container-radius-bottom-right: 9999px;
-    --_container-radius-bottom-left: 9999px;
+    --_card-radius: var(--radius-element);
+    --_container-radius-top-left: var(--radius-element);
+    --_container-radius-top-right: var(--radius-element);
+    --_container-radius-bottom-right: var(--radius-element);
+    --_container-radius-bottom-left: var(--radius-element);
     --_container-radius-start-start: initial;
     --_container-radius-start-end: initial;
     --_container-radius-end-start: initial;
@@ -1723,18 +1723,18 @@
   }
 
   .astryx-card[data-variant="dock-tab"] {
-    border-radius: 9999px;
+    border-radius: calc(var(--radius-element) - 0.125rem);
     background-color: transparent;
     border-width: 0px;
     box-shadow: none;
     color: var(--color-text-secondary);
     min-width: 0px;
     min-height: 54px;
-    --_card-radius: 9999px;
-    --_container-radius-top-left: 9999px;
-    --_container-radius-top-right: 9999px;
-    --_container-radius-bottom-right: 9999px;
-    --_container-radius-bottom-left: 9999px;
+    --_card-radius: calc(var(--radius-element) - 0.125rem);
+    --_container-radius-top-left: calc(var(--radius-element) - 0.125rem);
+    --_container-radius-top-right: calc(var(--radius-element) - 0.125rem);
+    --_container-radius-bottom-right: calc(var(--radius-element) - 0.125rem);
+    --_container-radius-bottom-left: calc(var(--radius-element) - 0.125rem);
     --_container-radius-start-start: initial;
     --_container-radius-start-end: initial;
     --_container-radius-end-start: initial;
@@ -1742,7 +1742,7 @@
   }
 
   .astryx-card[data-variant="dock-tab-active"] {
-    border-radius: 9999px;
+    border-radius: calc(var(--radius-element) - 0.125rem);
     background-color: var(--color-text-primary);
     background-image: linear-gradient(180deg, color-mix(in srgb, var(--color-background-card) 18%, transparent) 0%, transparent 58%);
     border-width: 0px;
@@ -1750,11 +1750,11 @@
     box-shadow: 0 8px 18px -4px color-mix(in srgb, var(--color-text-primary) 42%, transparent);
     min-width: 0px;
     min-height: 54px;
-    --_card-radius: 9999px;
-    --_container-radius-top-left: 9999px;
-    --_container-radius-top-right: 9999px;
-    --_container-radius-bottom-right: 9999px;
-    --_container-radius-bottom-left: 9999px;
+    --_card-radius: calc(var(--radius-element) - 0.125rem);
+    --_container-radius-top-left: calc(var(--radius-element) - 0.125rem);
+    --_container-radius-top-right: calc(var(--radius-element) - 0.125rem);
+    --_container-radius-bottom-right: calc(var(--radius-element) - 0.125rem);
+    --_container-radius-bottom-left: calc(var(--radius-element) - 0.125rem);
     --_container-radius-start-start: initial;
     --_container-radius-start-end: initial;
     --_container-radius-end-start: initial;

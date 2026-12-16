@@ -3,6 +3,7 @@ import {Button} from '@astryxdesign/core/Button';
 import {Card, type CardVariant} from '@astryxdesign/core/Card';
 import {CheckboxList, CheckboxListItem} from '@astryxdesign/core/CheckboxList';
 import {ClickableCard} from '@astryxdesign/core/ClickableCard';
+import {Divider} from '@astryxdesign/core/Divider';
 import {EmptyState} from '@astryxdesign/core/EmptyState';
 import {Grid} from '@astryxdesign/core/Grid';
 import {Heading} from '@astryxdesign/core/Heading';
@@ -17,7 +18,16 @@ import {Text} from '@astryxdesign/core/Text';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {Token} from '@astryxdesign/core/Token';
 import {Tooltip} from '@astryxdesign/core/Tooltip';
-import {ChevronRightIcon, UserPlusIcon, WalletIcon} from '@heroicons/react/24/outline';
+import {
+  AcademicCapIcon,
+  CalendarDaysIcon,
+  ChevronRightIcon,
+  CurrencyRupeeIcon,
+  MapPinIcon,
+  PhoneIcon,
+  UserPlusIcon,
+  WalletIcon,
+} from '@heroicons/react/24/outline';
 import {DEMO_OTP, formatPhone} from '../demoConfig';
 import {ACTIVE_AFTER, addMonths, FEE, getSettings, inr, monthKey, monthLabel, ROLE_LABEL, type MemberStatus} from '../domain';
 import {act, derive} from '../store';
@@ -87,7 +97,7 @@ export function Members({db, me}: {db: DB; me: Member}) {
       <PageTitle
         title="Members"
         subtitle={`${active} active of ${db.members.length}`}
-        action={me.role === 'admin' && <Button label="Add member" variant="primary" size={isPhone ? 'lg' : 'md'} icon={<Icon icon={UserPlusIcon} />} onClick={() => { setV(BLANK); setEr({}); setAdding(true); }} />}
+        action={me.role === 'admin' && <Button label="Add member" variant="primary" size={isPhone ? 'lg' : 'md'} width={isPhone ? 'full' : undefined} icon={<Icon icon={UserPlusIcon} />} onClick={() => { setV(BLANK); setEr({}); setAdding(true); }} />}
       />
       <TextInput label="Search members" isLabelHidden type="search" startIcon="search" placeholder="Search name, phone, school, or district" value={q} onChange={setQ} hasClear />
       <SegmentedControl label="Filter members" value={filter} onChange={(x) => setFilter(x as typeof filter)} layout="fill">
@@ -222,23 +232,134 @@ export function ActiveTag({isActive}: {isActive: boolean}) {
   );
 }
 
-/** Avatar, name and role line shared by a member's page and the account page. */
-export function ProfileHeader({m, extra}: {m: Member; extra?: string}) {
-  const {isPhone, isCompact} = useMobileLayout();
+function ProfileMetaTile({
+  icon,
+  iconColor,
+  tileVariant,
+  label,
+  value,
+  isTabular,
+}: {
+  icon: typeof PhoneIcon;
+  iconColor: 'accent' | 'success' | 'secondary';
+  tileVariant: CardVariant;
+  label: string;
+  value: string;
+  isTabular?: boolean;
+}) {
   return (
-    <HStack gap={isPhone ? 3 : 4} vAlign={isPhone ? 'start' : 'center'}>
-      <MemberAvatar id={m.id} name={m.name} size={isCompact ? 60 : 72} tooltip={false} />
-      <StackItem size="fill">
-        <VStack gap={1}>
-          <HStack gap={2} vAlign="center" wrap="wrap">
-            <Heading level={1} textWrap="balance">{m.name}</Heading>
-            <RoleToken role={m.role} />
+    <Card variant="muted" padding={3}>
+      <HStack gap={3} vAlign="center">
+        <Card variant={tileVariant} width={34} height={34} padding={0}>
+          <HStack width="100%" height="100%" hAlign="center" vAlign="center">
+            <Icon icon={icon} size="sm" color={iconColor} />
           </HStack>
-          <Text color="secondary" textWrap="pretty">{m.school}, {m.district}</Text>
-          {extra && <Text type="supporting" color="secondary" textWrap="pretty">{extra}</Text>}
-        </VStack>
-      </StackItem>
-    </HStack>
+        </Card>
+        <StackItem size="fill">
+          <VStack gap={0}>
+            <Text type="supporting" color="secondary" textWrap="nowrap">{label}</Text>
+            <Text weight="semibold" hasTabularNumbers={isTabular} textWrap="nowrap">{value}</Text>
+          </VStack>
+        </StackItem>
+      </HStack>
+    </Card>
+  );
+}
+
+/** Avatar, name, role, workplace, and segregated key facts shared by MemberDetail and Me. */
+export function ProfileHeader({
+  m,
+  phone,
+  contributed,
+  joinedLabel,
+}: {
+  m: Member;
+  phone?: string;
+  contributed?: string;
+  joinedLabel: string;
+}) {
+  const {isPhone, isCompact, isVeryNarrow, isLargeText} = useMobileLayout();
+  const singleCol = isVeryNarrow || isLargeText;
+
+  const phoneTile = phone ? (
+    <ProfileMetaTile
+      icon={PhoneIcon}
+      iconColor="accent"
+      tileVariant="blue"
+      label="Mobile"
+      value={phone}
+      isTabular
+    />
+  ) : null;
+
+  const contribTile = contributed ? (
+    <ProfileMetaTile
+      icon={CurrencyRupeeIcon}
+      iconColor="success"
+      tileVariant="green"
+      label="Contributed"
+      value={contributed}
+      isTabular
+    />
+  ) : null;
+
+  const joinedTile = (
+    <ProfileMetaTile
+      icon={CalendarDaysIcon}
+      iconColor="secondary"
+      tileVariant="default"
+      label="Member since"
+      value={joinedLabel}
+    />
+  );
+
+  const secondaryCount = (contribTile ? 1 : 0) + 1;
+  const totalCount = (phoneTile ? 1 : 0) + secondaryCount;
+
+  return (
+    <Card padding={isPhone ? 4 : 5} elevation="low">
+      <VStack gap={4}>
+        <HStack gap={isPhone ? 3 : 4} vAlign={isPhone ? 'start' : 'center'}>
+          <MemberAvatar id={m.id} name={m.name} size={isCompact ? 60 : 72} tooltip={false} />
+          <StackItem size="fill">
+            <VStack gap={1.5}>
+              <HStack gap={2} vAlign="center" wrap="wrap">
+                <Heading level={1} textWrap="balance">{m.name}</Heading>
+                <RoleToken role={m.role} />
+              </HStack>
+              <HStack gap={3} vAlign="center" wrap="wrap">
+                <HStack gap={1} vAlign="center">
+                  <Icon icon={AcademicCapIcon} size="sm" color="secondary" />
+                  <Text type="supporting" color="secondary" textWrap="pretty">{m.school}</Text>
+                </HStack>
+                <HStack gap={1} vAlign="center">
+                  <Icon icon={MapPinIcon} size="sm" color="secondary" />
+                  <Text type="supporting" color="secondary" textWrap="nowrap">{m.district}</Text>
+                </HStack>
+              </HStack>
+            </VStack>
+          </StackItem>
+        </HStack>
+
+        <Divider />
+
+        {isPhone ? (
+          <VStack gap={2}>
+            {phoneTile}
+            <Grid columns={singleCol ? 1 : secondaryCount} gap={2}>
+              {contribTile}
+              {joinedTile}
+            </Grid>
+          </VStack>
+        ) : (
+          <Grid columns={totalCount} gap={3}>
+            {phoneTile}
+            {contribTile}
+            {joinedTile}
+          </Grid>
+        )}
+      </VStack>
+    </Card>
   );
 }
 
@@ -260,14 +381,19 @@ export function MemberDetail({db, me, id}: {db: DB; me: Member; id: string}) {
   const official = OFFICIALS.includes(me.role);
   const canCollect = me.role === 'treasurer' || me.role === 'admin';
   const cases = db.cases.filter((c) => c.memberId === m.id);
-  const profileExtra = official
-    ? `${formatPhone(m.phone)} · Member since ${monthLabel(m.joined)}`
-    : `Member since ${monthLabel(m.joined)}`;
+  const paidTotal = db.ledger
+    .filter((e) => e.type === 'subscription' && e.memberId === m.id)
+    .reduce((s, e) => s + e.amount, 0);
 
   return (
-    <VStack gap={6}>
+    <VStack gap={isPhone ? 5 : 6}>
       <BackLink href="#/members" label="Members" />
-      <ProfileHeader m={m} extra={profileExtra} />
+      <ProfileHeader
+        m={m}
+        phone={official ? formatPhone(m.phone) : undefined}
+        contributed={inr(paidTotal)}
+        joinedLabel={monthLabel(m.joined)}
+      />
       <MembershipCard
         st={st}
         joined={m.joined}

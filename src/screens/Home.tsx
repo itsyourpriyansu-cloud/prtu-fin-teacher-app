@@ -52,7 +52,7 @@ const TASK_STYLE: Record<TaskKind, {color: TokenColor; icon: typeof WalletIcon; 
 
 export function Home({db, me}: {db: DB; me: Member}) {
   const {balance, byId, status} = derive(db);
-  const {isPhone, isCompact} = useMobileLayout();
+  const {isPhone} = useMobileLayout();
   const cfg = getSettings(db);
   const st = status.get(me.id)!;
   const tasks = tasksFor(db, me, st);
@@ -79,7 +79,7 @@ export function Home({db, me}: {db: DB; me: Member}) {
         label={`Pay ${inr(st.dues.length * cfg.fee)}`}
         variant="primary"
         size={isPhone ? 'lg' : 'md'}
-        width={isCompact ? 'full' : undefined}
+        width={isPhone ? 'full' : undefined}
         icon={<Icon icon={WalletIcon} />}
         onClick={() => setPaying(true)}
       />
@@ -88,13 +88,13 @@ export function Home({db, me}: {db: DB; me: Member}) {
         label="New case"
         variant="primary"
         size={isPhone ? 'lg' : 'md'}
-        width={isCompact ? 'full' : undefined}
+        width={isPhone ? 'full' : undefined}
         icon={<Icon icon={PlusIcon} />}
         href="#/cases/new"
       />
     ) : undefined;
 
-  const greetingHeader = isCompact ? (
+  const greetingHeader = isPhone ? (
     <VStack gap={3} hAlign="stretch">
       <VStack gap={1}>
         <HStack gap={2} vAlign="center" wrap="wrap">

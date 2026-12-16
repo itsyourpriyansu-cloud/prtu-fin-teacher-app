@@ -254,9 +254,9 @@ export const prtuTheme = defineTheme({
         boxShadow: 'var(--shadow-low)',
         overflow: 'hidden',
       },
-      // Floating mobile bottom pill dock (outer bezel + recessed inner oval track + sculpted active capsule)
+      // Floating mobile bottom navigation dock (squarish rounded container matching section cards + concentric active box)
       'variant:dock-shell': {
-        borderRadius: '9999px',
+        borderRadius: 'var(--radius-container)',
         backgroundColor: 'color-mix(in srgb, var(--color-background-card) 94%, transparent)',
         backdropFilter: 'blur(20px) saturate(165%)',
         WebkitBackdropFilter: 'blur(20px) saturate(165%)',
@@ -267,13 +267,13 @@ export const prtuTheme = defineTheme({
           '0 14px 32px -6px color-mix(in srgb, var(--color-text-primary) 18%, transparent), 0 4px 12px -2px color-mix(in srgb, var(--color-text-primary) 8%, transparent)',
       },
       'variant:dock-track': {
-        borderRadius: '9999px',
+        borderRadius: 'var(--radius-element)',
         backgroundColor: 'color-mix(in srgb, var(--color-background-muted) 84%, transparent)',
         borderWidth: '0px',
         boxShadow: 'inset 0 2px 6px color-mix(in srgb, var(--color-text-primary) 8%, transparent)',
       },
       'variant:dock-tab': {
-        borderRadius: '9999px',
+        borderRadius: 'calc(var(--radius-element) - 0.125rem)',
         backgroundColor: 'transparent',
         borderWidth: '0px',
         boxShadow: 'none',
@@ -282,7 +282,7 @@ export const prtuTheme = defineTheme({
         minHeight: '54px',
       },
       'variant:dock-tab-active': {
-        borderRadius: '9999px',
+        borderRadius: 'calc(var(--radius-element) - 0.125rem)',
         backgroundColor: 'var(--color-text-primary)',
         backgroundImage:
           'linear-gradient(180deg, color-mix(in srgb, var(--color-background-card) 18%, transparent) 0%, transparent 58%)',

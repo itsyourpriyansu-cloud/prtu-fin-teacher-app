@@ -280,30 +280,16 @@ export function BackLink({href, label}: {href: string; label: string}) {
 }
 
 export function PageTitle({title, subtitle, action}: {title: string; subtitle?: ReactNode; action?: ReactNode}) {
-  const {isPhone, isCompact, isLargeText} = useMobileLayout();
+  const {isPhone} = useMobileLayout();
   if (isPhone) {
-    const stackAction = Boolean(action) && (isCompact || isLargeText);
-    if (stackAction) {
-      return (
-        <VStack gap={3} hAlign="stretch">
-          <VStack gap={1}>
-            <Heading level={1} textWrap="balance">{title}</Heading>
-            {subtitle && <Text type="supporting" color="secondary" textWrap="pretty">{subtitle}</Text>}
-          </VStack>
-          <HStack hAlign="start">{action}</HStack>
-        </VStack>
-      );
-    }
     return (
-      <HStack gap={3} vAlign="center" hAlign="between" wrap="wrap">
-        <StackItem size="fill">
-          <VStack gap={0.5}>
-            <Heading level={1} textWrap="balance">{title}</Heading>
-            {subtitle && <Text type="supporting" color="secondary" textWrap="pretty">{subtitle}</Text>}
-          </VStack>
-        </StackItem>
+      <VStack gap={3} hAlign="stretch">
+        <VStack gap={1}>
+          <Heading level={1} textWrap="balance">{title}</Heading>
+          {subtitle && <Text type="supporting" color="secondary" textWrap="pretty">{subtitle}</Text>}
+        </VStack>
         {action}
-      </HStack>
+      </VStack>
     );
   }
   return (

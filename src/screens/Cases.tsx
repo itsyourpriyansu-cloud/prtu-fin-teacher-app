@@ -107,6 +107,7 @@ export function Cases({db, me}: {db: DB; me: Member}) {
             label="New case"
             variant="primary"
             size={isPhone ? 'lg' : 'md'}
+            width={isPhone ? 'full' : undefined}
             icon={<Icon icon={PlusIcon} />}
             href="#/cases/new"
           />

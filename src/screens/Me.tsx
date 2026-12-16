@@ -38,7 +38,12 @@ export function Me({db, me}: {db: DB; me: Member}) {
 
   return (
     <VStack gap={isPhone ? 5 : 6}>
-      <ProfileHeader m={me} extra={`${formatPhone(me.phone)} · Contributed ${inr(paidTotal)} · Since ${monthLabel(me.joined)}`} />
+      <ProfileHeader
+        m={me}
+        phone={formatPhone(me.phone)}
+        contributed={inr(paidTotal)}
+        joinedLabel={monthLabel(me.joined)}
+      />
 
       <Card variant={st.dues.length > 0 ? 'yellow' : 'green'} padding={isPhone ? 4 : 5} elevation="low">
         {isPhone ? (
