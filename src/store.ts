@@ -2,12 +2,13 @@ import { useSyncExternalStore } from 'react';
 import { balance, DEFAULT_NOTIFICATION_PREFS, getSettings, lastPoll, reduce, statusIndex, type Action } from './domain';
 import { DEMO_PHONE_BY_ID } from './demoConfig';
 import { seed } from './seed';
-import type { DB, NotificationPrefs, ThemeMode } from './types';
+import type { DB, NotificationPrefs, TextScale, ThemeMode } from './types';
 
 // Local browser store seeded with the full PRTU Welfare dataset; swap load/save for API calls when backend is connected.
 const KEY = 'prtu-welfare:v2';
 const USER = 'prtu-welfare:user';
 const THEME_MODE_KEY = 'prtu-welfare:theme-mode';
+const TEXT_SCALE_KEY = 'prtu-welfare:text-scale';
 const NOTIF_READ_PREFIX = 'prtu-welfare:notif-read:';
 const NOTIF_PREFS_PREFIX = 'prtu-welfare:notif-prefs:';
 
@@ -39,6 +40,7 @@ interface State {
   readNotifIds: ReadonlySet<string>;
   notifPrefs: NotificationPrefs;
   themeMode: ThemeMode;
+  textScale: TextScale;
 }
 
 function loadThemeMode(): ThemeMode {
@@ -49,6 +51,16 @@ function loadThemeMode(): ThemeMode {
     // ignore storage errors
   }
   return 'light';
+}
+
+function loadTextScale(): TextScale {
+  try {
+    const raw = localStorage.getItem(TEXT_SCALE_KEY);
+    if (raw === 'standard' || raw === 'large' || raw === 'xlarge') return raw;
+  } catch {
+    // ignore storage errors
+  }
+  return 'standard';
 }
 
 function loadReadIds(userId: string | null): ReadonlySet<string> {
@@ -141,6 +153,7 @@ function load(): State {
       readNotifIds: loadReadIds(userId),
       notifPrefs: loadNotifPrefs(userId),
       themeMode: loadThemeMode(),
+      textScale: loadTextScale(),
     };
   } catch (e) {
     return {
@@ -150,6 +163,7 @@ function load(): State {
       readNotifIds: new Set(),
       notifPrefs: { ...DEFAULT_NOTIFICATION_PREFS },
       themeMode: loadThemeMode(),
+      textScale: loadTextScale(),
     };
   }
 }
@@ -234,6 +248,11 @@ export function setThemeMode(mode: ThemeMode) {
   set({ themeMode: mode });
 }
 
+export function setTextScale(textScale: TextScale) {
+  try { localStorage.setItem(TEXT_SCALE_KEY, textScale); } catch { /* ignore */ }
+  set({ textScale });
+}
+
 /** Runs an action; returns true on success, shows the reason on failure. State is untouched if validation or saving fails. */
 export function act(a: Action, ok?: string | ToastInput): boolean {
   try {
@@ -287,6 +306,7 @@ addEventListener('storage', (e) => {
     e.key === KEY ||
     e.key === USER ||
     e.key === THEME_MODE_KEY ||
+    e.key === TEXT_SCALE_KEY ||
     e.key?.startsWith(NOTIF_READ_PREFIX) ||
     e.key?.startsWith(NOTIF_PREFS_PREFIX)
   ) {

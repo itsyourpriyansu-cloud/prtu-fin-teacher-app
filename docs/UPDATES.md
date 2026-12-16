@@ -4,6 +4,12 @@ This document records product updates, UI/UX refinements, visual asset additions
 
 ---
 
+## Release 2026-12-16 — Admin-Only Voting Results (Unbiased Secret Ballot)
+- **Scope:** `src/domain.ts`, `src/screens/Home.tsx`, `src/screens/CaseDetail.tsx`, `src/demoConfig.ts`, `src/screens/Login.tsx`, `src/domain.test.ts`, `docs/*`
+- **Privacy & Governance:** Restricted all live and final voting tallies, percentages, turnout metrics, and closed-poll tally history strictly to the `admin` role (`canViewPollResults` + `formatHistoryText`). General members and non-admin roles only see unbiased `Yes` / `No` / `N/A` voting controls, their own recorded choice, and case data/documents so every vote is independent.
+
+---
+
 ## Release 2026-12-15 (Update 2) — Admin-Configurable Fund Settings
 - **Scope:** `src/types.ts`, `src/domain.ts`, `src/seed.ts`, `src/store.ts`, `src/screens/{Login,Home,Cases,CaseDetail,Members,Me}.tsx`, `src/domain.test.ts`, `docs/*`
 - **New Capability:** Added `FundSettings` on `DB` and an Admin-only `updateSettings` reducer action so Admins can edit `Monthly subscription (₹)`, `Active streak (months)`, `Minimum case amount (₹)`, `Maximum case amount (₹)`, and `Poll voting duration (days)` live from **Me → Fund settings** (with bounds validation, `Restore defaults`, and instant recalculation across every screen).

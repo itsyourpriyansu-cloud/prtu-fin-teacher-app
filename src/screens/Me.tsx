@@ -2,6 +2,7 @@ import {useEffect, useState} from 'react';
 import {AlertDialog} from '@astryxdesign/core/AlertDialog';
 import {Button} from '@astryxdesign/core/Button';
 import {Card} from '@astryxdesign/core/Card';
+import {Collapsible} from '@astryxdesign/core/Collapsible';
 import {Divider} from '@astryxdesign/core/Divider';
 import {EmptyState} from '@astryxdesign/core/EmptyState';
 import {Grid} from '@astryxdesign/core/Grid';
@@ -19,13 +20,14 @@ import {Token} from '@astryxdesign/core/Token';
 import {ArrowPathIcon, ArrowRightStartOnRectangleIcon, ChevronRightIcon, Cog6ToothIcon, ComputerDesktopIcon, MoonIcon, SunIcon, WalletIcon} from '@heroicons/react/24/outline';
 import {DEMO_OTP, formatPhone} from '../demoConfig';
 import {DEFAULT_SETTINGS, getSettings, inr, monthLabel} from '../domain';
-import {act, derive, resetDemo, setThemeMode, signIn, signOut, toast, updateNotificationPrefs, useStore} from '../store';
-import {ActionSheet, MemberAvatar, RoleToken} from '../ui';
+import {act, derive, resetDemo, setTextScale, setThemeMode, signIn, signOut, toast, updateNotificationPrefs, useStore} from '../store';
+import {ActionSheet, MemberAvatar, RoleToken, useMobileLayout} from '../ui';
 import {CaseRows, MembershipCard, PaySheet, ProfileHeader} from './Members';
-import type {DB, FundSettings, Member, ThemeMode} from '../types';
+import type {DB, FundSettings, Member, TextScale, ThemeMode} from '../types';
 
 export function Me({db, me}: {db: DB; me: Member}) {
-  const {notifPrefs, themeMode} = useStore();
+  const {notifPrefs, themeMode, textScale} = useStore();
+  const {isPhone} = useMobileLayout();
   const st = derive(db).status.get(me.id)!;
   const cfg = getSettings(db);
   const [paying, setPaying] = useState(false);
@@ -35,31 +37,53 @@ export function Me({db, me}: {db: DB; me: Member}) {
   const paidTotal = db.ledger.filter((e) => e.type === 'subscription' && e.memberId === me.id).reduce((s, e) => s + e.amount, 0);
 
   return (
-    <VStack gap={6}>
+    <VStack gap={isPhone ? 5 : 6}>
       <ProfileHeader m={me} extra={`${formatPhone(me.phone)} · Contributed ${inr(paidTotal)} · Since ${monthLabel(me.joined)}`} />
 
-      <Card variant={st.dues.length > 0 ? 'yellow' : 'green'} padding={5} elevation="low">
-        <HStack gap={4} vAlign="center" wrap="wrap">
-          <StackItem size="fill">
+      <Card variant={st.dues.length > 0 ? 'yellow' : 'green'} padding={isPhone ? 4 : 5} elevation="low">
+        {isPhone ? (
+          <VStack gap={3} hAlign="stretch">
             <VStack gap={0.5}>
               <Text type="supporting" color="secondary">Subscription due</Text>
               <Text type="display-3" weight="semibold" hasTabularNumbers>{inr(st.dues.length * cfg.fee)}</Text>
-              <Text type="supporting" color="secondary">
+              <Text type="supporting" color="secondary" textWrap="pretty">
                 {st.dues.length
                   ? `${st.dues.length} month${st.dues.length > 1 ? 's' : ''} · ${inr(cfg.fee)}/month`
                   : 'All paid up. Thank you for standing with fellow teachers!'}
               </Text>
             </VStack>
-          </StackItem>
-          {st.dues.length > 0 ? (
-            <Button label="Pay now" variant="primary" size="lg" icon={<Icon icon={WalletIcon} />} onClick={() => setPaying(true)} />
-          ) : (
-            <HStack gap={1.5} vAlign="center">
-              <StatusDot variant="success" label="Up to date" />
-              <Text weight="semibold">Up to date</Text>
-            </HStack>
-          )}
-        </HStack>
+            {st.dues.length > 0 ? (
+              <Button label="Pay now" variant="primary" size="lg" width="full" icon={<Icon icon={WalletIcon} />} onClick={() => setPaying(true)} />
+            ) : (
+              <HStack gap={1.5} vAlign="center">
+                <StatusDot variant="success" label="Up to date" />
+                <Text weight="semibold">Up to date</Text>
+              </HStack>
+            )}
+          </VStack>
+        ) : (
+          <HStack gap={4} vAlign="center" wrap="wrap">
+            <StackItem size="fill">
+              <VStack gap={0.5}>
+                <Text type="supporting" color="secondary">Subscription due</Text>
+                <Text type="display-3" weight="semibold" hasTabularNumbers>{inr(st.dues.length * cfg.fee)}</Text>
+                <Text type="supporting" color="secondary">
+                  {st.dues.length
+                    ? `${st.dues.length} month${st.dues.length > 1 ? 's' : ''} · ${inr(cfg.fee)}/month`
+                    : 'All paid up. Thank you for standing with fellow teachers!'}
+                </Text>
+              </VStack>
+            </StackItem>
+            {st.dues.length > 0 ? (
+              <Button label="Pay now" variant="primary" size="lg" icon={<Icon icon={WalletIcon} />} onClick={() => setPaying(true)} />
+            ) : (
+              <HStack gap={1.5} vAlign="center">
+                <StatusDot variant="success" label="Up to date" />
+                <Text weight="semibold">Up to date</Text>
+              </HStack>
+            )}
+          </HStack>
+        )}
       </Card>
 
       <MembershipCard
@@ -83,20 +107,52 @@ export function Me({db, me}: {db: DB; me: Member}) {
 
       <VStack gap={3}>
         <VStack gap={0.5}>
-          <Heading level={2}>Appearance</Heading>
-          <Text type="supporting" color="secondary">Switch between bright daylight and dark indigo surfaces</Text>
+          <Heading level={2}>{isPhone ? 'Display & readability' : 'Appearance'}</Heading>
+          <Text type="supporting" color="secondary" textWrap="pretty">
+            {isPhone
+              ? 'Adjust brightness and text size for comfortable reading'
+              : 'Switch between bright daylight and dark indigo surfaces'}
+          </Text>
         </VStack>
-        <Card padding={5} elevation="low">
-          <SegmentedControl
-            label="Color mode"
-            value={themeMode}
-            onChange={(m) => setThemeMode(m as ThemeMode)}
-            layout="fill"
-          >
-            <SegmentedControlItem value="light" label="Light" icon={<Icon icon={SunIcon} />} />
-            <SegmentedControlItem value="dark" label="Dark" icon={<Icon icon={MoonIcon} />} />
-            <SegmentedControlItem value="system" label="System" icon={<Icon icon={ComputerDesktopIcon} />} />
-          </SegmentedControl>
+        <Card padding={isPhone ? 4 : 5} elevation="low">
+          <VStack gap={4}>
+            <VStack gap={2}>
+              {isPhone && <Text weight="medium">Color theme</Text>}
+              <SegmentedControl
+                label="Color mode"
+                value={themeMode}
+                onChange={(m) => setThemeMode(m as ThemeMode)}
+                layout="fill"
+              >
+                <SegmentedControlItem value="light" label="Light" icon={<Icon icon={SunIcon} />} />
+                <SegmentedControlItem value="dark" label="Dark" icon={<Icon icon={MoonIcon} />} />
+                <SegmentedControlItem value="system" label="System" icon={<Icon icon={ComputerDesktopIcon} />} />
+              </SegmentedControl>
+            </VStack>
+            {isPhone && (
+              <>
+                <Divider />
+                <VStack gap={2}>
+                  <VStack gap={0.5}>
+                    <Text weight="medium">Text size</Text>
+                    <Text type="supporting" color="secondary" textWrap="pretty">
+                      Make headings, rupee amounts, and buttons larger on mobile.
+                    </Text>
+                  </VStack>
+                  <SegmentedControl
+                    label="Mobile text size"
+                    value={textScale}
+                    onChange={(v) => setTextScale(v as TextScale)}
+                    layout="fill"
+                  >
+                    <SegmentedControlItem value="standard" label="Standard" />
+                    <SegmentedControlItem value="large" label="Large" />
+                    <SegmentedControlItem value="xlarge" label="Extra" />
+                  </SegmentedControl>
+                </VStack>
+              </>
+            )}
+          </VStack>
         </Card>
       </VStack>
 
@@ -105,7 +161,7 @@ export function Me({db, me}: {db: DB; me: Member}) {
           <Heading level={2}>Notifications</Heading>
           <Text type="supporting" color="secondary">Choose which alerts appear in your notification bell and confirmation toasts</Text>
         </VStack>
-        <Card padding={5}>
+        <Card padding={isPhone ? 4 : 5}>
           <VStack gap={4}>
             <Switch
               label="Open poll alerts"
@@ -161,8 +217,8 @@ export function Me({db, me}: {db: DB; me: Member}) {
             </StackItem>
             <Button label="Edit" variant="secondary" icon={<Icon icon={Cog6ToothIcon} />} onClick={() => setEditingSettings(true)} />
           </HStack>
-          <Card padding={5}>
-            <MetadataList>
+          <Card padding={isPhone ? 4 : 5}>
+            <MetadataList label={{position: isPhone ? 'top' : 'start'}}>
               <MetadataListItem label="Monthly subscription">{inr(cfg.fee)} / month</MetadataListItem>
               <MetadataListItem label="Active membership streak">{cfg.activeAfter} continuous month{cfg.activeAfter === 1 ? '' : 's'}</MetadataListItem>
               <MetadataListItem label="Case amount range">{inr(cfg.caseMin)} – {inr(cfg.caseCap)}</MetadataListItem>
@@ -175,57 +231,121 @@ export function Me({db, me}: {db: DB; me: Member}) {
       <Divider />
 
       <VStack gap={3}>
-        <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
-          <VStack gap={0.5}>
-            <Heading level={2}>Account &amp; demo switcher</Heading>
-            <Text type="supporting" color="secondary">Tap any role to switch accounts during a demo, or sign out to test Phone + OTP login</Text>
-          </VStack>
-          <Token size="sm" color="green" label={`Demo OTP: ${DEMO_OTP}`} />
-        </HStack>
+        {isPhone ? (
+          <Card padding={4} elevation="low">
+            <Collapsible
+              defaultIsOpen={false}
+              trigger={
+                <VStack gap={0.5}>
+                  <HStack gap={2} vAlign="center" wrap="wrap">
+                    <Heading level={2}>Demo account switcher</Heading>
+                    <Token size="sm" color="green" label={`OTP ${DEMO_OTP}`} />
+                  </HStack>
+                  <Text type="supporting" color="secondary" textWrap="pretty">
+                    Switch between 8 teacher and office-bearer roles
+                  </Text>
+                </VStack>
+              }
+            >
+              <VStack paddingBlockStart={3}>
+                <Card padding={0} variant="muted">
+                  <List hasDividers density="spacious">
+                    {db.members.slice(0, 8).map((m) => {
+                      const isCurrent = m.id === me.id;
+                      return (
+                        <ListItem
+                          key={m.id}
+                          align="start"
+                          startContent={<MemberAvatar id={m.id} name={m.name} size="sm" tooltip={false} />}
+                          label={
+                            <HStack gap={2} vAlign="center" wrap="wrap">
+                              <Text weight={isCurrent ? 'semibold' : 'medium'}>{m.name}</Text>
+                              <RoleToken role={m.role} />
+                            </HStack>
+                          }
+                          description={
+                            <Text type="supporting" color="secondary" hasTabularNumbers>
+                              {formatPhone(m.phone)} · {m.district}
+                            </Text>
+                          }
+                          endContent={
+                            isCurrent ? (
+                              <Token size="sm" color="blue" label="Current" />
+                            ) : (
+                              <Icon icon={ChevronRightIcon} size="sm" color="secondary" />
+                            )
+                          }
+                          onClick={
+                            isCurrent
+                              ? undefined
+                              : () => {
+                                  signIn(m.id);
+                                  toast({text: `Switched to ${m.name} (${formatPhone(m.phone)})`, tone: 'info', uniqueId: 'switch-demo'});
+                                }
+                          }
+                        />
+                      );
+                    })}
+                  </List>
+                </Card>
+              </VStack>
+            </Collapsible>
+          </Card>
+        ) : (
+          <>
+            <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
+              <VStack gap={0.5}>
+                <Heading level={2}>Account &amp; demo switcher</Heading>
+                <Text type="supporting" color="secondary">Tap any role to switch accounts during a demo, or sign out to test Phone + OTP login</Text>
+              </VStack>
+              <Token size="sm" color="green" label={`Demo OTP: ${DEMO_OTP}`} />
+            </HStack>
 
-        <Card padding={0} elevation="low">
-          <List hasDividers>
-            {db.members.slice(0, 8).map((m) => {
-              const isCurrent = m.id === me.id;
-              return (
-                <ListItem
-                  key={m.id}
-                  startContent={<MemberAvatar id={m.id} name={m.name} size="sm" tooltip={false} />}
-                  label={
-                    <HStack gap={2} vAlign="center" wrap="wrap">
-                      <Text weight={isCurrent ? 'semibold' : 'medium'}>{m.name}</Text>
-                      <RoleToken role={m.role} />
-                    </HStack>
-                  }
-                  description={
-                    <Text type="supporting" color="secondary" hasTabularNumbers>
-                      {formatPhone(m.phone)} · {m.district}
-                    </Text>
-                  }
-                  endContent={
-                    isCurrent ? (
-                      <Token size="sm" color="blue" label="Current" />
-                    ) : (
-                      <Icon icon={ChevronRightIcon} size="sm" color="secondary" />
-                    )
-                  }
-                  onClick={
-                    isCurrent
-                      ? undefined
-                      : () => {
-                          signIn(m.id);
-                          toast({text: `Switched to ${m.name} (${formatPhone(m.phone)})`, tone: 'info', uniqueId: 'switch-demo'});
-                        }
-                  }
-                />
-              );
-            })}
-          </List>
-        </Card>
+            <Card padding={0} elevation="low">
+              <List hasDividers>
+                {db.members.slice(0, 8).map((m) => {
+                  const isCurrent = m.id === me.id;
+                  return (
+                    <ListItem
+                      key={m.id}
+                      startContent={<MemberAvatar id={m.id} name={m.name} size="sm" tooltip={false} />}
+                      label={
+                        <HStack gap={2} vAlign="center" wrap="wrap">
+                          <Text weight={isCurrent ? 'semibold' : 'medium'}>{m.name}</Text>
+                          <RoleToken role={m.role} />
+                        </HStack>
+                      }
+                      description={
+                        <Text type="supporting" color="secondary" hasTabularNumbers>
+                          {formatPhone(m.phone)} · {m.district}
+                        </Text>
+                      }
+                      endContent={
+                        isCurrent ? (
+                          <Token size="sm" color="blue" label="Current" />
+                        ) : (
+                          <Icon icon={ChevronRightIcon} size="sm" color="secondary" />
+                        )
+                      }
+                      onClick={
+                        isCurrent
+                          ? undefined
+                          : () => {
+                              signIn(m.id);
+                              toast({text: `Switched to ${m.name} (${formatPhone(m.phone)})`, tone: 'info', uniqueId: 'switch-demo'});
+                            }
+                      }
+                    />
+                  );
+                })}
+              </List>
+            </Card>
+          </>
+        )}
 
         <VStack gap={2} hAlign="stretch">
-          <Button label="Sign out (Phone + OTP screen)" variant="secondary" icon={<Icon icon={ArrowRightStartOnRectangleIcon} />} onClick={signOut} />
-          <Button label="Reset demo data" variant="ghost" icon={<Icon icon={ArrowPathIcon} />} onClick={() => setResetting(true)} />
+          <Button label="Sign out (Phone + OTP screen)" variant="secondary" size={isPhone ? 'lg' : 'md'} width={isPhone ? 'full' : undefined} icon={<Icon icon={ArrowRightStartOnRectangleIcon} />} onClick={signOut} />
+          <Button label="Reset demo data" variant="ghost" size={isPhone ? 'lg' : 'md'} width={isPhone ? 'full' : undefined} icon={<Icon icon={ArrowPathIcon} />} onClick={() => setResetting(true)} />
         </VStack>
       </VStack>
 

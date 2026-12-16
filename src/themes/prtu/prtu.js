@@ -662,7 +662,7 @@ export const prtuTheme = {
         "boxShadow": "none",
         "color": "var(--color-text-secondary)",
         "minWidth": "0px",
-        "minHeight": "62px"
+        "minHeight": "54px"
       },
       "variant:dock-tab-active": {
         "borderRadius": "9999px",
@@ -672,7 +672,39 @@ export const prtuTheme = {
         "color": "var(--color-background-card)",
         "boxShadow": "0 8px 18px -4px color-mix(in srgb, var(--color-text-primary) 42%, transparent)",
         "minWidth": "0px",
-        "minHeight": "62px"
+        "minHeight": "54px"
+      },
+      "variant:month-tile-paid": {
+        "borderRadius": "var(--radius-element)",
+        "backgroundColor": "color-mix(in srgb, var(--color-success) 16%, var(--color-background-card))",
+        "borderWidth": "1px",
+        "borderStyle": "solid",
+        "borderColor": "color-mix(in srgb, var(--color-success) 48%, transparent)",
+        "minHeight": "52px"
+      },
+      "variant:month-tile-due": {
+        "borderRadius": "var(--radius-element)",
+        "backgroundColor": "color-mix(in srgb, var(--color-warning) 18%, var(--color-background-card))",
+        "borderWidth": "1.5px",
+        "borderStyle": "solid",
+        "borderColor": "var(--color-warning)",
+        "minHeight": "52px"
+      },
+      "variant:month-tile-missed": {
+        "borderRadius": "var(--radius-element)",
+        "backgroundColor": "color-mix(in srgb, var(--color-error) 16%, var(--color-background-card))",
+        "borderWidth": "1.5px",
+        "borderStyle": "solid",
+        "borderColor": "var(--color-error)",
+        "minHeight": "52px"
+      },
+      "variant:month-tile-empty": {
+        "borderRadius": "var(--radius-element)",
+        "backgroundColor": "var(--color-background-muted)",
+        "borderWidth": "1px",
+        "borderStyle": "solid",
+        "borderColor": "var(--color-border)",
+        "minHeight": "52px"
       }
     },
     "section": {
@@ -774,7 +806,7 @@ export const prtuTheme = {
   },
   __adaptations: {
     "widthBreakpoints": {
-      "sm": 640,
+      "sm": 400,
       "md": 768,
       "lg": 1024,
       "xl": 1280,
@@ -794,6 +826,90 @@ export const prtuTheme = {
               "base": 16,
               "ratio": 1.1736
             }
+          }
+        }
+      },
+      {
+        "when": {
+          "width": {
+            "below": "md"
+          }
+        },
+        "value": {
+          "tokens": {
+            "--font-size-xs": "0.75rem",
+            "--font-size-sm": "0.875rem",
+            "--font-size-base": "1rem",
+            "--font-size-lg": "1.125rem",
+            "--font-size-xl": "1.25rem",
+            "--font-size-2xl": "1.5rem",
+            "--font-size-3xl": "1.5rem",
+            "--font-size-4xl": "1.75rem",
+            "--font-size-5xl": "2rem",
+            "--text-body-leading": "1.55",
+            "--text-supporting-leading": "1.5",
+            "--text-label-leading": "1.45",
+            "--text-heading-1-leading": "1.25",
+            "--text-heading-2-leading": "1.3",
+            "--text-heading-3-leading": "1.35",
+            "--size-element-sm": "2.375rem",
+            "--size-element-md": "2.75rem",
+            "--size-element-lg": "3.125rem"
+          },
+          "components": {
+            "app-shell": {
+              "base": {
+                "backgroundAttachment": "scroll"
+              }
+            },
+            "center": {
+              "base": {
+                "backgroundAttachment": "scroll"
+              }
+            }
+          }
+        }
+      },
+      {
+        "when": {
+          "width": {
+            "below": "sm"
+          }
+        },
+        "value": {
+          "tokens": {
+            "--font-size-2xl": "1.375rem",
+            "--font-size-3xl": "1.3125rem",
+            "--font-size-4xl": "1.5625rem"
+          }
+        }
+      },
+      {
+        "when": {
+          "pointer": "coarse"
+        },
+        "value": {
+          "tokens": {
+            "--size-element-sm": "2.5rem",
+            "--size-element-md": "2.75rem",
+            "--size-element-lg": "3.125rem"
+          }
+        }
+      },
+      {
+        "when": {
+          "contrast": "more"
+        },
+        "value": {
+          "tokens": {
+            "--color-border": [
+              "#64748b",
+              "#94a3b8"
+            ],
+            "--color-border-emphasized": [
+              "#334155",
+              "#cbd5e1"
+            ]
           }
         }
       }

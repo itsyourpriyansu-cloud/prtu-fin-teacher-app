@@ -7,6 +7,7 @@ import {Button} from '@astryxdesign/core/Button';
 import {Card, type CardVariant} from '@astryxdesign/core/Card';
 import {Center} from '@astryxdesign/core/Center';
 import {ClickableCard} from '@astryxdesign/core/ClickableCard';
+import {Collapsible} from '@astryxdesign/core/Collapsible';
 import {Dialog, DialogHeader, type DialogPurpose} from '@astryxdesign/core/Dialog';
 import {Divider} from '@astryxdesign/core/Divider';
 import {Grid} from '@astryxdesign/core/Grid';
@@ -47,8 +48,19 @@ import {
 } from '@heroicons/react/24/outline';
 import {addMonths, CATEGORY_LABEL, caseLabel, inr, monthKey, ROLE_LABEL, uid} from './domain';
 import {memberAvatarUri} from './avatars';
-import {toast} from './store';
+import {toast, useStore} from './store';
 import type {Case, Category, Doc, LedgerEntry, Role} from './types';
+
+/* ---------- responsive mobile viewport helpers (desktop >= 768px stays untouched) ---------- */
+
+export function useMobileLayout() {
+  const isPhone = useMediaQuery('(max-width: 767px)', false);
+  const isCompact = useMediaQuery('(max-width: 419px)', false);
+  const isVeryNarrow = useMediaQuery('(max-width: 369px)', false);
+  const {textScale} = useStore();
+  const isLargeText = isPhone && textScale !== 'standard';
+  return {isPhone, isCompact, isVeryNarrow, isLargeText, textScale};
+}
 
 /* ---------- brand ---------- */
 
@@ -243,6 +255,20 @@ export function CaseBadge({c}: {c: Case}) {
 /* ---------- navigation ---------- */
 
 export function BackLink({href, label}: {href: string; label: string}) {
+  const {isPhone} = useMobileLayout();
+  if (isPhone) {
+    return (
+      <HStack hAlign="start">
+        <Button
+          label={`Back to ${label}`}
+          variant="ghost"
+          size="sm"
+          icon={<Icon icon={ArrowLeftIcon} />}
+          href={href}
+        />
+      </HStack>
+    );
+  }
   return (
     <Link href={href} color="secondary">
       <HStack gap={1} vAlign="center">
@@ -254,6 +280,32 @@ export function BackLink({href, label}: {href: string; label: string}) {
 }
 
 export function PageTitle({title, subtitle, action}: {title: string; subtitle?: ReactNode; action?: ReactNode}) {
+  const {isPhone, isCompact, isLargeText} = useMobileLayout();
+  if (isPhone) {
+    const stackAction = Boolean(action) && (isCompact || isLargeText);
+    if (stackAction) {
+      return (
+        <VStack gap={3} hAlign="stretch">
+          <VStack gap={1}>
+            <Heading level={1} textWrap="balance">{title}</Heading>
+            {subtitle && <Text type="supporting" color="secondary" textWrap="pretty">{subtitle}</Text>}
+          </VStack>
+          <HStack hAlign="start">{action}</HStack>
+        </VStack>
+      );
+    }
+    return (
+      <HStack gap={3} vAlign="center" hAlign="between" wrap="wrap">
+        <StackItem size="fill">
+          <VStack gap={0.5}>
+            <Heading level={1} textWrap="balance">{title}</Heading>
+            {subtitle && <Text type="supporting" color="secondary" textWrap="pretty">{subtitle}</Text>}
+          </VStack>
+        </StackItem>
+        {action}
+      </HStack>
+    );
+  }
   return (
     <HStack gap={3} vAlign="end" wrap="wrap">
       <StackItem size="fill">
@@ -304,6 +356,7 @@ export interface PillBarStage {
 export function PillBarChart({stages, ariaLabel = 'Fund metrics bar chart'}: {stages: PillBarStage[]; ariaLabel?: string}) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const {token, mode} = useTheme();
+  const {isPhone} = useMobileLayout();
   const sig = stages.map((s) => `${s.pct}:${s.value}`).join('|');
 
   useEffect(() => {
@@ -356,23 +409,25 @@ export function PillBarChart({stages, ariaLabel = 'Fund metrics bar chart'}: {st
 
         if (isLead) {
           ctx.fillStyle = labelColor;
-          ctx.font = '600 13px Figtree, system-ui, -apple-system, sans-serif';
+          ctx.font = isPhone
+            ? '700 16px Figtree, system-ui, -apple-system, sans-serif'
+            : '600 13px Figtree, system-ui, -apple-system, sans-serif';
           ctx.textAlign = 'left';
-          ctx.fillText(`${Math.round(stages[g].pct)}%`, x, Math.max(14, y - 8));
+          ctx.fillText(`${Math.round(stages[g].pct)}%`, x, Math.max(16, y - 8));
         }
       }
     }
-  }, [sig, stages, token, mode]);
+  }, [sig, stages, token, mode, isPhone]);
 
   return (
     <VStack gap={3}>
       <AspectRatio ratio={640 / 136} fit="contain">
         <canvas ref={canvasRef} width={640} height={136} role="img" aria-label={ariaLabel} />
       </AspectRatio>
-      <Grid columns={stages.length} gap={2}>
+      <Grid columns={isPhone ? 2 : stages.length} gap={isPhone ? 3 : 2}>
         {stages.map((s) => (
           <VStack key={s.label} gap={0.5}>
-            <Text type="supporting" color="secondary" textWrap="nowrap">{s.label}</Text>
+            <Text type="supporting" color="secondary" textWrap={isPhone ? 'pretty' : 'nowrap'}>{s.label}</Text>
             <Text weight="semibold" hasTabularNumbers textWrap="nowrap">{s.value}</Text>
           </VStack>
         ))}
@@ -540,6 +595,7 @@ export function DualLineChartCard({
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const {token, mode} = useTheme();
+  const {isPhone, isCompact, isLargeText} = useMobileLayout();
   const sig = series.map((s) => `${s.inflow}:${s.outflow}`).join('|');
 
   useEffect(() => {
@@ -641,7 +697,9 @@ export function DualLineChartCard({
     ctx.stroke();
 
     // Month axis labels
-    ctx.font = '500 12px Figtree, system-ui, -apple-system, sans-serif';
+    ctx.font = isPhone
+      ? '600 15px Figtree, system-ui, -apple-system, sans-serif'
+      : '500 12px Figtree, system-ui, -apple-system, sans-serif';
     series.forEach((s, i) => {
       const pt = toPt(i, 0);
       const isLast = i === series.length - 1;
@@ -649,17 +707,17 @@ export function DualLineChartCard({
       ctx.textAlign = i === 0 ? 'left' : isLast ? 'right' : 'center';
       ctx.fillText(s.label, pt.x, H - 8);
     });
-  }, [sig, series, token, mode]);
+  }, [sig, series, token, mode, isPhone]);
 
   return (
-    <Card padding={5} elevation="low">
+    <Card padding={isPhone ? 4 : 5} elevation="low">
       <VStack gap={4}>
         <VStack gap={0.5}>
           <Text type="supporting" color="secondary">{title}</Text>
           <Text weight="medium" textWrap="pretty">{subtitle}</Text>
         </VStack>
 
-        <Grid columns={2} gap={4}>
+        <Grid columns={isCompact || isLargeText ? 1 : 2} gap={isPhone ? 3 : 4}>
           <VStack gap={0.5}>
             <HStack gap={1.5} vAlign="center">
               <StatusDot variant="success" label={primaryLabel} />
@@ -692,11 +750,12 @@ export function DualLineChartCard({
 
 export function BentoKpiCard({item, isFeatured}: {item: BentoKpi; isFeatured?: boolean}) {
   const [hidden, setHidden] = useState(false);
+  const {isPhone, isVeryNarrow} = useMobileLayout();
 
   const inner = (
     <VStack gap={1.5}>
-      <HStack gap={2} vAlign="center" hAlign="between">
-        <Text type="supporting" color="secondary" textWrap="nowrap">{item.label}</Text>
+      <HStack gap={2} vAlign="center" hAlign="between" wrap={isPhone ? 'wrap' : 'nowrap'}>
+        <Text type="supporting" color="secondary" textWrap={isPhone ? 'pretty' : 'nowrap'}>{item.label}</Text>
         <HStack gap={1} vAlign="center">
           {item.delta && <Token size="sm" color={item.deltaColor ?? 'green'} label={item.delta} />}
           {item.isMaskToggleable && (
@@ -714,9 +773,9 @@ export function BentoKpiCard({item, isFeatured}: {item: BentoKpi; isFeatured?: b
           )}
         </HStack>
       </HStack>
-      <HStack gap={1.5} vAlign="center">
+      <HStack gap={1.5} vAlign="center" wrap="wrap">
         <Text type={isFeatured ? 'display-2' : 'display-3'} weight="bold" hasTabularNumbers textWrap="nowrap">
-          {hidden ? '₹••,••,•••' : item.value}
+          {hidden ? '₹**,**,***' : item.value}
         </Text>
         {item.trend && (
           <Icon
@@ -730,10 +789,12 @@ export function BentoKpiCard({item, isFeatured}: {item: BentoKpi; isFeatured?: b
     </VStack>
   );
 
+  const cardPadding = isPhone ? (isFeatured ? 4 : isVeryNarrow ? 3 : 4) : isFeatured ? 5 : 4;
+
   if (item.href || item.onClick) {
     return (
       <ClickableCard
-        padding={isFeatured ? 5 : 4}
+        padding={cardPadding}
         elevation="low"
         label={`${item.label}: ${item.value}`}
         href={item.href}
@@ -744,7 +805,7 @@ export function BentoKpiCard({item, isFeatured}: {item: BentoKpi; isFeatured?: b
     );
   }
   return (
-    <Card padding={isFeatured ? 5 : 4} elevation="low">
+    <Card padding={cardPadding} elevation="low">
       {inner}
     </Card>
   );
@@ -761,6 +822,7 @@ export function TreasuryBento({
   highlightColor = 'green',
   stages,
   gauge,
+  mobileCollapsibleCharts,
 }: {
   featured: BentoKpi;
   kpis: BentoKpi[];
@@ -780,40 +842,70 @@ export function TreasuryBento({
     footerValue: string;
     href?: string;
   };
+  mobileCollapsibleCharts?: {
+    title: string;
+    summary?: string;
+  };
 }) {
+  const {isPhone, isVeryNarrow, isLargeText} = useMobileLayout();
+
+  const chartsBlock = (
+    <Grid columns={gauge ? {minWidth: 280, max: 2} : 1} gap={3}>
+      <Card padding={isPhone ? 4 : 5} elevation="low">
+        <VStack gap={4}>
+          <HStack gap={3} vAlign="start" hAlign="between" wrap="wrap">
+            <VStack gap={0.5}>
+              <Text type="supporting" color="secondary">{chartTitle}</Text>
+              <Text weight="medium" textWrap="pretty">{chartSubtitle}</Text>
+            </VStack>
+            <VStack gap={0.5} hAlign={isPhone ? 'start' : 'end'}>
+              <Text type="supporting" color="secondary">{highlightLabel}</Text>
+              <HStack gap={2} vAlign="center" wrap="wrap">
+                <Text type="display-3" weight="bold" hasTabularNumbers textWrap="nowrap">{highlightValue}</Text>
+                {highlightDelta && <Token size="sm" color={highlightColor} label={highlightDelta} />}
+              </HStack>
+            </VStack>
+          </HStack>
+
+          <PillBarChart stages={stages} ariaLabel={`${chartTitle}: ${chartSubtitle}`} />
+        </VStack>
+      </Card>
+
+      {gauge && <ArcGaugeCard {...gauge} />}
+    </Grid>
+  );
+
   return (
     <VStack gap={3}>
       <BentoKpiCard item={featured} isFeatured />
 
-      <Grid columns={2} gap={3}>
+      <Grid columns={isPhone ? (isVeryNarrow || isLargeText ? 1 : 2) : 2} gap={3}>
         {kpis.map((item) => (
           <BentoKpiCard key={item.label} item={item} />
         ))}
       </Grid>
 
-      <Grid columns={gauge ? {minWidth: 280, max: 2} : 1} gap={3}>
-        <Card padding={5} elevation="low">
-          <VStack gap={4}>
-            <HStack gap={3} vAlign="start" hAlign="between" wrap="wrap">
+      {isPhone && mobileCollapsibleCharts ? (
+        <Card padding={4} elevation="low">
+          <Collapsible
+            defaultIsOpen={false}
+            trigger={
               <VStack gap={0.5}>
-                <Text type="supporting" color="secondary">{chartTitle}</Text>
-                <Text weight="medium" textWrap="pretty">{chartSubtitle}</Text>
+                <Text weight="semibold">{mobileCollapsibleCharts.title}</Text>
+                {mobileCollapsibleCharts.summary && (
+                  <Text type="supporting" color="secondary" textWrap="pretty">
+                    {mobileCollapsibleCharts.summary}
+                  </Text>
+                )}
               </VStack>
-              <VStack gap={0.5} hAlign="end">
-                <Text type="supporting" color="secondary">{highlightLabel}</Text>
-                <HStack gap={2} vAlign="center">
-                  <Text type="display-3" weight="bold" hasTabularNumbers textWrap="nowrap">{highlightValue}</Text>
-                  {highlightDelta && <Token size="sm" color={highlightColor} label={highlightDelta} />}
-                </HStack>
-              </VStack>
-            </HStack>
-
-            <PillBarChart stages={stages} ariaLabel={`${chartTitle}: ${chartSubtitle}`} />
-          </VStack>
+            }
+          >
+            <VStack paddingBlockStart={3}>{chartsBlock}</VStack>
+          </Collapsible>
         </Card>
-
-        {gauge && <ArcGaugeCard {...gauge} />}
-      </Grid>
+      ) : (
+        chartsBlock
+      )}
     </VStack>
   );
 }
@@ -831,15 +923,16 @@ export function MetricTile({
   variant?: CardVariant;
   icon?: typeof HeartIcon;
 }) {
+  const {isPhone, isCompact} = useMobileLayout();
   return (
-    <Card variant={variant} padding={4} elevation="low">
+    <Card variant={variant} padding={isPhone && isCompact ? 3 : 4} elevation="low">
       <VStack gap={1.5}>
         <HStack gap={1.5} vAlign="center">
           {icon && <Icon icon={icon} size="sm" color="secondary" />}
-          <Text type="supporting" color="secondary" textWrap="nowrap">{label}</Text>
+          <Text type="supporting" color="secondary" textWrap={isPhone ? 'pretty' : 'nowrap'}>{label}</Text>
         </HStack>
         <Text type="large" weight="bold" hasTabularNumbers textWrap="nowrap">{value}</Text>
-        {sub && <Text type="supporting" color="secondary">{sub}</Text>}
+        {sub && <Text type="supporting" color="secondary" textWrap="pretty">{sub}</Text>}
       </VStack>
     </Card>
   );
@@ -887,7 +980,7 @@ export function ActionSheet({
   onSubmit: () => boolean | Promise<boolean>;
   children: ReactNode;
 }) {
-  const isPhone = useMediaQuery('(max-width: 767px)', false);
+  const {isPhone, isVeryNarrow} = useMobileLayout();
   const [busy, setBusy] = useState(false);
   const formId = useId();
   const submit = async (e?: FormEvent) => {
@@ -912,7 +1005,7 @@ export function ActionSheet({
         label={title}
         purpose={purpose}
         height={bottomSheetHeight}
-        padding={5}
+        padding={isVeryNarrow ? 4 : 5}
       >
         <form id={formId} onSubmit={submit} noValidate>
           <VStack gap={4}>
@@ -927,7 +1020,7 @@ export function ActionSheet({
                 icon={<Icon icon={XMarkIcon} />}
                 label={`Close ${title}`}
                 variant="ghost"
-                size="sm"
+                size="md"
                 onClick={onClose}
                 isDisabled={busy}
               />
@@ -935,16 +1028,25 @@ export function ActionSheet({
             <Divider isFullBleed />
             {body}
             <Divider isFullBleed />
-            <HStack gap={2} hAlign="end" wrap="wrap">
-              <Button label={cancelLabel} variant="secondary" onClick={onClose} isDisabled={busy} />
+            <VStack gap={2} hAlign="stretch">
               <Button
                 label={submitLabel}
                 variant={isDanger ? 'destructive' : 'primary'}
+                size="lg"
+                width="full"
                 type="submit"
                 isLoading={busy}
                 isDisabled={isSubmitDisabled}
               />
-            </HStack>
+              <Button
+                label={cancelLabel}
+                variant="secondary"
+                size="lg"
+                width="full"
+                onClick={onClose}
+                isDisabled={busy}
+              />
+            </VStack>
           </VStack>
         </form>
       </BottomSheet>
@@ -1162,6 +1264,7 @@ function SecureDocViewer({
   const [zoom, setZoom] = useState(1);
   const [shield, setShield] = useState<'none' | 'blur' | 'capture'>('none');
   const {token, mode} = useTheme();
+  const {isPhone, isVeryNarrow} = useMobileLayout();
 
   useEffect(() => {
     setZoom(1);
@@ -1378,6 +1481,139 @@ function SecureDocViewer({
   const hasPrev = index > 0;
   const hasNext = index < docs.length - 1;
 
+  const docSurface = (
+    <Card
+      variant="protected-surface"
+      padding={2}
+      onContextMenu={(e) => e.preventDefault()}
+      onCopy={(e) => e.preventDefault()}
+      onDragStart={(e) => e.preventDefault()}
+    >
+      {shield !== 'none' ? (
+        <Center minHeight={isPhone ? 240 : 360} padding={isPhone ? 4 : 6}>
+          <VStack gap={3} hAlign="center" maxWidth={420}>
+            <Icon icon={LockClosedIcon} size="lg" color="warning" />
+            <Heading level={3} textWrap="balance">
+              {shield === 'capture' ? 'Capture attempt blocked' : 'Protected view paused'}
+            </Heading>
+            <Text color="secondary" justify="center" textWrap="pretty">
+              {shield === 'capture'
+                ? 'Screenshots, printing, and saving are restricted in view-only mode to protect member privacy.'
+                : 'The document was automatically hidden when window focus left this tab.'}
+            </Text>
+            <Button
+              label="Resume viewing"
+              variant="primary"
+              size={isPhone ? 'md' : 'sm'}
+              onClick={() => setShield('none')}
+            />
+          </VStack>
+        </Center>
+      ) : (
+        <AspectRatio ratio={16 / 10} fit="contain">
+          <canvas
+            ref={canvasRef}
+            width={960}
+            height={600}
+            role="img"
+            aria-label={`Protected view-only preview of ${doc.name}`}
+            onContextMenu={(e) => e.preventDefault()}
+          />
+        </AspectRatio>
+      )}
+    </Card>
+  );
+
+  if (isPhone) {
+    return (
+      <BottomSheet
+        isOpen={isOpen}
+        onOpenChange={(o) => !o && onChangeIndex(null)}
+        label={doc.name}
+        purpose="info"
+        height="tall"
+        padding={isVeryNarrow ? 3 : 4}
+      >
+        <VStack gap={3}>
+          <HStack gap={2} vAlign="start">
+            <StackItem size="fill">
+              <VStack gap={1}>
+                <HStack gap={2} vAlign="center" wrap="wrap">
+                  <Heading level={2} textWrap="balance">{doc.name}</Heading>
+                  <Token
+                    size="sm"
+                    color="purple"
+                    icon={<Icon icon={LockClosedIcon} size="xsm" color="inherit" />}
+                    label="View only"
+                  />
+                </HStack>
+                <Text type="supporting" color="secondary">
+                  {DOC_KIND[doc.kind]} · {date(doc.at)} · {index + 1} of {docs.length}
+                </Text>
+              </VStack>
+            </StackItem>
+            <IconButton
+              icon={<Icon icon={XMarkIcon} />}
+              label="Close document"
+              variant="ghost"
+              size="md"
+              onClick={() => onChangeIndex(null)}
+            />
+          </HStack>
+          <Divider isFullBleed />
+          {docSurface}
+          {doc.img && shield === 'none' && (
+            <HStack gap={2} vAlign="center" hAlign="center">
+              <Button
+                label="Zoom out"
+                variant="secondary"
+                size="sm"
+                icon={<Icon icon={MagnifyingGlassMinusIcon} />}
+                isDisabled={zoom <= 1}
+                onClick={() => setZoom((z) => Math.max(1, Number((z - 0.25).toFixed(2))))}
+              />
+              <Text type="supporting" color="secondary" hasTabularNumbers>{Math.round(zoom * 100)}%</Text>
+              <Button
+                label="Zoom in"
+                variant="secondary"
+                size="sm"
+                icon={<Icon icon={MagnifyingGlassPlusIcon} />}
+                isDisabled={zoom >= 2}
+                onClick={() => setZoom((z) => Math.min(2, Number((z + 0.25).toFixed(2))))}
+              />
+            </HStack>
+          )}
+          <Divider isFullBleed />
+          <VStack gap={2} hAlign="stretch">
+            {docs.length > 1 && (
+              <Grid columns={2} gap={2}>
+                <Button
+                  label="Previous"
+                  variant="secondary"
+                  size="lg"
+                  width="full"
+                  icon={<Icon icon={ChevronLeftIcon} />}
+                  isDisabled={!hasPrev}
+                  onClick={() => hasPrev && onChangeIndex(index - 1)}
+                />
+                <Button
+                  label="Next"
+                  variant="secondary"
+                  size="lg"
+                  width="full"
+                  endContent={<Icon icon={ChevronRightIcon} size="sm" />}
+                  isDisabled={!hasNext}
+                  onClick={() => hasNext && onChangeIndex(index + 1)}
+                />
+              </Grid>
+            )}
+            <Button label="Done" variant="primary" size="lg" width="full" onClick={() => onChangeIndex(null)} />
+          </VStack>
+        </VStack>
+      </BottomSheet>
+    );
+  }
+
   return (
     <Dialog
       isOpen={isOpen}
@@ -1405,46 +1641,7 @@ function SecureDocViewer({
         }
         content={
           <LayoutContent>
-            <Card
-              variant="protected-surface"
-              padding={2}
-              onContextMenu={(e) => e.preventDefault()}
-              onCopy={(e) => e.preventDefault()}
-              onDragStart={(e) => e.preventDefault()}
-            >
-              {shield !== 'none' ? (
-                <Center minHeight={360} padding={6}>
-                  <VStack gap={3} hAlign="center" maxWidth={420}>
-                    <Icon icon={LockClosedIcon} size="lg" color="warning" />
-                    <Heading level={3} textWrap="balance">
-                      {shield === 'capture' ? 'Capture attempt blocked' : 'Protected view paused'}
-                    </Heading>
-                    <Text color="secondary" justify="center" textWrap="pretty">
-                      {shield === 'capture'
-                        ? 'Screenshots, printing, and saving are restricted in view-only mode to protect member privacy.'
-                        : 'The document was automatically hidden when window focus left this tab.'}
-                    </Text>
-                    <Button
-                      label="Resume viewing"
-                      variant="primary"
-                      size="sm"
-                      onClick={() => setShield('none')}
-                    />
-                  </VStack>
-                </Center>
-              ) : (
-                <AspectRatio ratio={16 / 10} fit="contain">
-                  <canvas
-                    ref={canvasRef}
-                    width={960}
-                    height={600}
-                    role="img"
-                    aria-label={`Protected view-only preview of ${doc.name}`}
-                    onContextMenu={(e) => e.preventDefault()}
-                  />
-                </AspectRatio>
-              )}
-            </Card>
+            {docSurface}
           </LayoutContent>
         }
         footer={

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addMonths, balance, DEFAULT_NOTIFICATION_PREFS, memberStatus, monthKey, notificationsFor, passes, reduce, statusIndex, tasksFor, type Action } from './domain';
+import { addMonths, balance, canViewPollResults, DEFAULT_NOTIFICATION_PREFS, formatHistoryText, memberStatus, monthKey, notificationsFor, passes, reduce, statusIndex, tasksFor, type Action } from './domain';
 import { seed } from './seed';
 import type { DB } from './types';
 
@@ -153,5 +153,31 @@ describe('case flow', () => {
     // Turning off poll alerts hides poll notifications while keeping dues/case alerts intact
     const mutedPolls = notificationsFor(afterApprove, voter, st.get('m7')!, { ...DEFAULT_NOTIFICATION_PREFS, polls: false }, now);
     expect(mutedPolls.some((n) => n.category === 'polls')).toBe(false);
+  });
+
+  it('poll results visibility: restricted strictly to Admin', () => {
+    expect(canViewPollResults('admin')).toBe(true);
+    for (const r of ['president', 'secretary', 'treasurer', 'committee', 'member'] as const) {
+      expect(canViewPollResults(r)).toBe(false);
+    }
+
+    const sample = 'Poll round 1 closed: 18 yes · 4 no · 2 N/A — passed';
+    expect(formatHistoryText(sample, 'admin')).toBe(sample);
+    expect(formatHistoryText(sample, 'member')).toBe('Poll round 1 closed');
+    expect(formatHistoryText(sample, 'president')).toBe('Poll round 1 closed');
+    expect(formatHistoryText('Case raised', 'member')).toBe('Case raised');
+
+    // Closed poll notification to a non-admin applicant must not leak vote counts
+    let db = run(db0, 'm17', { type: 'createCase', input });
+    const id = db.cases[0].id;
+    db = run(db, 'm2', { type: 'approve', caseId: id });
+    db = run(db, voters[0], { type: 'vote', caseId: id, vote: 'yes' });
+    db = run(db, 'm2', { type: 'closePoll', caseId: id });
+    const st = statusIndex(db, monthKey(now));
+    const applicant = db.members.find((m) => m.id === 'm17')!;
+    const notifs = notificationsFor(db, applicant, st.get('m17')!, DEFAULT_NOTIFICATION_PREFS, now);
+    const closedNotif = notifs.find((n) => n.href === `#/cases/${id}`);
+    expect(closedNotif?.description).toContain('Poll round 1 closed');
+    expect(closedNotif?.description).not.toMatch(/\d+\s+yes/i);
   });
 });

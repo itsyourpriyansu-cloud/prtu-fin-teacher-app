@@ -17,6 +17,7 @@ import {Link} from '@astryxdesign/core/Link';
 import {List, ListItem} from '@astryxdesign/core/List';
 import {Popover} from '@astryxdesign/core/Popover';
 import {SegmentedControl, SegmentedControlItem} from '@astryxdesign/core/SegmentedControl';
+import {StatusDot} from '@astryxdesign/core/StatusDot';
 import {Text} from '@astryxdesign/core/Text';
 import {Token} from '@astryxdesign/core/Token';
 import {TopNav, TopNavHeading, TopNavItem} from '@astryxdesign/core/TopNav';
@@ -55,7 +56,7 @@ import {
   subscribeToasts,
   useStore,
 } from './store';
-import {ago, LogoMark, MemberAvatar} from './ui';
+import {ago, LogoMark, MemberAvatar, useMobileLayout} from './ui';
 import {Login} from './screens/Login';
 import {Home} from './screens/Home';
 import {Cases, NewCase} from './screens/Cases';
@@ -192,7 +193,7 @@ export function App() {
 
 function Shell({db, me, path}: {db: DB; me: Member; path: string}) {
   const {readNotifIds, notifPrefs} = useStore();
-  const isCompactPhone = useMediaQuery('(max-width: 420px)', false);
+  const {isPhone, isVeryNarrow} = useMobileLayout();
   const {status} = derive(db);
   const st = status.get(me.id)!;
   const tasks = tasksFor(db, me, st);
@@ -221,7 +222,7 @@ function Shell({db, me, path}: {db: DB; me: Member; path: string}) {
           heading={<TopNavHeading logo={<LogoMark size={30} />} heading="PRTU" subheading="Welfare" headingHref="#/" />}
           startContent={<DesktopNav path={path} caseTasks={caseTasks} />}
           endContent={
-            <HStack gap={1.5} vAlign="center">
+            <HStack gap={isPhone ? 1 : 1.5} vAlign="center">
               <ColorModeToggle />
               <NotificationBell items={notifications} readIds={readNotifIds} />
               <UserNavButton me={me} />
@@ -232,7 +233,7 @@ function Shell({db, me, path}: {db: DB; me: Member; path: string}) {
       <Layout
         height="fill"
         contentWidth={720}
-        content={<LayoutContent key={path} padding={isCompactPhone ? 4 : 5}>{screen}</LayoutContent>}
+        content={<LayoutContent key={path} padding={isVeryNarrow ? 3 : isPhone ? 4 : 5}>{screen}</LayoutContent>}
         footer={<PhoneTabs path={path} caseTasks={caseTasks} duesCount={duesCount} />}
       />
     </AppShell>
@@ -259,6 +260,7 @@ type NotifTab = 'all' | 'action' | 'update';
 function NotificationBell({items, readIds}: {items: NotificationItem[]; readIds: ReadonlySet<string>}) {
   const [isOpen, setIsOpen] = useState(false);
   const [tab, setTab] = useState<NotifTab>('all');
+  const {isPhone, isCompact} = useMobileLayout();
 
   const unreadItems = items.filter((n) => !readIds.has(n.id));
   const unreadCount = unreadItems.length;
@@ -304,13 +306,13 @@ function NotificationBell({items, readIds}: {items: NotificationItem[]; readIds:
       presentation="adaptive"
       placement="below"
       alignment="end"
-      width={400}
+      width={isPhone ? undefined : 400}
       padding={0}
       label="Notifications"
       content={
         <VStack gap={0}>
           <VStack gap={3} paddingInline={4} paddingBlockStart={4} paddingBlockEnd={3}>
-            <HStack gap={2} vAlign="center" hAlign="between">
+            <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
               <HStack gap={2} vAlign="center">
                 <Heading level={3}>Notifications</Heading>
                 {unreadCount > 0 && <Badge label={String(unreadCount)} variant="blue" />}
@@ -329,11 +331,11 @@ function NotificationBell({items, readIds}: {items: NotificationItem[]; readIds:
               value={tab}
               onChange={(v) => setTab(v as NotifTab)}
               layout="fill"
-              size="sm"
+              size={isPhone ? 'md' : 'sm'}
             >
-              <SegmentedControlItem value="all" label={`All (${items.length})`} />
-              <SegmentedControlItem value="action" label={`Action (${actionCount})`} />
-              <SegmentedControlItem value="update" label={`Updates (${updateCount})`} />
+              <SegmentedControlItem value="all" label={isCompact ? `All (${items.length})` : `All (${items.length})`} />
+              <SegmentedControlItem value="action" label={isCompact ? `Todo (${actionCount})` : `Action (${actionCount})`} />
+              <SegmentedControlItem value="update" label={isCompact ? `News (${updateCount})` : `Updates (${updateCount})`} />
             </SegmentedControl>
           </VStack>
 
@@ -449,7 +451,7 @@ function DesktopNav({path, caseTasks}: {path: string; caseTasks: number}) {
       {n.key === 'cases' && caseTasks > 0 ? (
         <HStack gap={1.5} vAlign="center">
           <Text color="inherit">{n.label}</Text>
-          <Badge label={String(caseTasks)} variant="blue" />
+          <StatusDot variant="accent" label="Pending tasks" />
         </HStack>
       ) : n.label}
     </TopNavItem>
@@ -472,47 +474,58 @@ function UserNavButton({me}: {me: Member}) {
   );
 }
 
-/** Floating sculpted pill dock on phones & compact screens — large tap targets, crisp icons + labels, active dark capsule. */
+/** Floating sculpted pill dock on phones & compact screens — large tap targets, crisp icons + labels, active dark capsule, scroll-to-top on active re-tap. */
 function PhoneTabs({path, caseTasks, duesCount}: {path: string; caseTasks: number; duesCount: number}) {
   const {isMobile} = useAppShellMobile();
   const isVeryNarrow = useMediaQuery('(max-width: 374px)', false);
+  const {isLargeText} = useMobileLayout();
   if (!isMobile) return null;
   const activeKey = section(path);
+
+  const scrollToTop = () => {
+    const behavior: ScrollBehavior = prefersReducedMotion() ? 'auto' : 'smooth';
+    window.scrollTo({top: 0, behavior});
+    const main = document.querySelector<HTMLElement>('[role="main"], main');
+    if (main) main.scrollTo({top: 0, behavior});
+  };
+
   return (
     <LayoutFooter padding={0} label="Main">
-      <VStack paddingInline={isVeryNarrow ? 2 : 3} paddingBlockStart={1} paddingBlockEnd={3} hAlign="center">
-        <Card variant="dock-shell" padding={1.5} width="100%" maxWidth={440}>
-          <Card variant="dock-track" padding={1}>
+      <VStack paddingInline={isVeryNarrow ? 1.5 : 3} paddingBlockStart={1} paddingBlockEnd={isVeryNarrow ? 2 : 3} hAlign="center">
+        <Card variant="dock-shell" padding={isVeryNarrow ? 1 : 1.5} width="100%" maxWidth={440}>
+          <Card variant="dock-track" padding={0.5}>
             <Grid columns={5} gap={0.5}>
               {NAV.map((n) => {
                 const isSelected = activeKey === n.key;
-                const count =
-                  n.key === 'cases' ? caseTasks : n.key === 'me' ? duesCount : 0;
+                const isAtTabRoot = path === n.href.slice(1);
+                const hasPending =
+                  (n.key === 'cases' && caseTasks > 0) || (n.key === 'me' && duesCount > 0);
                 return (
                   <ClickableCard
                     key={n.key}
                     variant={isSelected ? 'dock-tab-active' : 'dock-tab'}
-                    padding={1}
-                    label={count > 0 ? `${n.label} (${count})` : n.label}
+                    padding={isVeryNarrow ? 0.5 : 1}
+                    label={hasPending ? `${n.label} (action needed)` : n.label}
                     href={n.href}
                     aria-current={isSelected ? 'page' : undefined}
+                    onClick={isAtTabRoot ? scrollToTop : undefined}
                   >
                     <VStack gap={0.5} hAlign="center" vAlign="center" height="100%">
-                      <HStack gap={0.5} vAlign="center" hAlign="center">
+                      <HStack gap={0.5} vAlign="start" hAlign="center">
                         <Icon
                           icon={isSelected ? n.solid : n.icon}
                           size={isVeryNarrow ? 'md' : 'lg'}
                           color="inherit"
                         />
-                        {count > 0 && (
-                          <Badge
-                            label={String(count)}
-                            variant={n.key === 'me' ? 'orange' : 'blue'}
+                        {hasPending && (
+                          <StatusDot
+                            variant={n.key === 'me' ? 'warning' : 'accent'}
+                            label={n.key === 'me' ? 'Dues pending' : 'Tasks pending'}
                           />
                         )}
                       </HStack>
                       <Text
-                        type="supporting"
+                        size={isVeryNarrow || isLargeText ? 'xsm' : 'sm'}
                         color="inherit"
                         weight={isSelected ? 'semibold' : 'medium'}
                         textWrap="nowrap"

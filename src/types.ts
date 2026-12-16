@@ -98,6 +98,8 @@ export interface NotificationItem {
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 
+export type TextScale = 'standard' | 'large' | 'xlarge';
+
 export interface NotificationPrefs {
   polls: boolean;
   dues: boolean;

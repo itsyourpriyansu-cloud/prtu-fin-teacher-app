@@ -17,15 +17,20 @@ import {Text} from '@astryxdesign/core/Text';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {Token} from '@astryxdesign/core/Token';
 import {Tooltip} from '@astryxdesign/core/Tooltip';
-import {UserPlusIcon, WalletIcon} from '@heroicons/react/24/outline';
+import {ChevronRightIcon, UserPlusIcon, WalletIcon} from '@heroicons/react/24/outline';
 import {DEMO_OTP, formatPhone} from '../demoConfig';
 import {ACTIVE_AFTER, addMonths, FEE, getSettings, inr, monthKey, monthLabel, ROLE_LABEL, type MemberStatus} from '../domain';
 import {act, derive} from '../store';
-import {ActionSheet, BackLink, CaseStatus, MemberAvatar, PageTitle, ROLE_COLOR, RoleToken} from '../ui';
+import {ActionSheet, BackLink, CaseStatus, MemberAvatar, PageTitle, ROLE_COLOR, RoleToken, useMobileLayout} from '../ui';
 import type {DB, Member, Role} from '../types';
 
 const OFFICIALS: Role[] = ['admin', 'president', 'secretary', 'treasurer', 'committee'];
 const ROLE_OPTIONS = Object.entries(ROLE_LABEL).map(([value, label]) => ({value, label}));
+const ROLE_FILTER_OPTIONS = [
+  {value: 'all', label: 'All roles'},
+  {value: 'officials', label: 'Office bearers'},
+  ...OFFICIALS.map((r) => ({value: r, label: ROLE_LABEL[r]})),
+];
 const BLANK = {name: '', phone: '', school: '', district: '', role: 'member' as Role};
 type AddMemberErrors = Partial<Record<'name' | 'phone' | 'school' | 'district', string>>;
 const errStatus = (message?: string) => (message ? {type: 'error' as const, message} : undefined);
@@ -33,6 +38,7 @@ type RoleFilter = 'all' | 'officials' | Role;
 
 export function Members({db, me}: {db: DB; me: Member}) {
   const {status} = derive(db);
+  const {isPhone, isVeryNarrow} = useMobileLayout();
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<'all' | 'active' | 'inactive'>('all');
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('all');
@@ -77,56 +83,86 @@ export function Members({db, me}: {db: DB; me: Member}) {
   };
 
   return (
-    <VStack gap={5}>
+    <VStack gap={isPhone ? 4 : 5}>
       <PageTitle
         title="Members"
         subtitle={`${active} active of ${db.members.length}`}
-        action={me.role === 'admin' && <Button label="Add" variant="primary" icon={<Icon icon={UserPlusIcon} />} onClick={() => { setV(BLANK); setEr({}); setAdding(true); }} />}
+        action={me.role === 'admin' && <Button label="Add member" variant="primary" size={isPhone ? 'lg' : 'md'} icon={<Icon icon={UserPlusIcon} />} onClick={() => { setV(BLANK); setEr({}); setAdding(true); }} />}
       />
-      <TextInput label="Search members" isLabelHidden type="search" startIcon="search" placeholder="Search name, mobile number, school, district or role" value={q} onChange={setQ} hasClear />
+      <TextInput label="Search members" isLabelHidden type="search" startIcon="search" placeholder="Search name, phone, school, or district" value={q} onChange={setQ} hasClear />
       <SegmentedControl label="Filter members" value={filter} onChange={(x) => setFilter(x as typeof filter)} layout="fill">
-        <SegmentedControlItem value="all" label={`All ${db.members.length}`} />
-        <SegmentedControlItem value="active" label={`Active ${active}`} />
-        <SegmentedControlItem value="inactive" label={`Inactive ${db.members.length - active}`} />
+        <SegmentedControlItem value="all" label={isVeryNarrow ? `All (${db.members.length})` : `All ${db.members.length}`} />
+        <SegmentedControlItem value="active" label={isVeryNarrow ? `Active (${active})` : `Active ${active}`} />
+        <SegmentedControlItem value="inactive" label={isVeryNarrow ? `Other (${db.members.length - active})` : `Inactive ${db.members.length - active}`} />
       </SegmentedControl>
-      <HStack gap={2} wrap="wrap" vAlign="center">
-        <Token size="sm" label="All roles" color={roleFilter === 'all' ? 'blue' : 'default'} onClick={() => setRoleFilter('all')} />
-        <Token size="sm" label="Officials" color={roleFilter === 'officials' ? 'purple' : 'default'} onClick={() => setRoleFilter(roleFilter === 'officials' ? 'all' : 'officials')} />
-        {OFFICIALS.map((r) => {
-          const isSelected = roleFilter === r;
-          return (
-            <Token
-              key={r}
-              size="sm"
-              label={ROLE_LABEL[r]}
-              color={isSelected ? ROLE_COLOR[r] : 'default'}
-              onClick={() => setRoleFilter(isSelected ? 'all' : r)}
-              onRemove={isSelected ? () => setRoleFilter('all') : undefined}
-            />
-          );
-        })}
-      </HStack>
+      {isPhone ? (
+        <Selector
+          label="Filter by role"
+          value={roleFilter}
+          onChange={(x) => x && setRoleFilter(x as RoleFilter)}
+          options={ROLE_FILTER_OPTIONS}
+          presentation="adaptive"
+          width="100%"
+        />
+      ) : (
+        <HStack gap={2} wrap="wrap" vAlign="center">
+          <Token size="sm" label="All roles" color={roleFilter === 'all' ? 'blue' : 'default'} onClick={() => setRoleFilter('all')} />
+          <Token size="sm" label="Officials" color={roleFilter === 'officials' ? 'purple' : 'default'} onClick={() => setRoleFilter(roleFilter === 'officials' ? 'all' : 'officials')} />
+          {OFFICIALS.map((r) => {
+            const isSelected = roleFilter === r;
+            return (
+              <Token
+                key={r}
+                size="sm"
+                label={ROLE_LABEL[r]}
+                color={isSelected ? ROLE_COLOR[r] : 'default'}
+                onClick={() => setRoleFilter(isSelected ? 'all' : r)}
+                onRemove={isSelected ? () => setRoleFilter('all') : undefined}
+              />
+            );
+          })}
+        </HStack>
+      )}
       {list.length ? (
         <Card padding={0} elevation="low">
-          <List hasDividers>
+          <List hasDividers density={isPhone ? 'spacious' : undefined}>
             {list.map((m) => {
               const st = status.get(m.id)!;
               return (
                 <ListItem
                   key={m.id}
+                  align={isPhone ? 'start' : 'center'}
                   label={
                     <HStack gap={2} vAlign="center" wrap="wrap">
-                      <Text weight="medium">{m.name}</Text>
+                      <Text weight="semibold">{m.name}</Text>
                       {m.role !== 'member' && <RoleToken role={m.role} />}
                     </HStack>
                   }
-                  description={`${m.district} · ${st.streak} mo streak`}
+                  description={
+                    isPhone ? (
+                      <VStack gap={1}>
+                        <Text type="supporting" color="secondary" textWrap="pretty">
+                          {m.district} · {st.streak} mo streak
+                        </Text>
+                        <HStack gap={2} vAlign="center" wrap="wrap">
+                          <ActiveTag isActive={st.active} />
+                          {st.dues.length > 0 && <Token size="sm" color="yellow" label={`${st.dues.length} due`} />}
+                        </HStack>
+                      </VStack>
+                    ) : (
+                      `${m.district} · ${st.streak} mo streak`
+                    )
+                  }
                   startContent={<MemberAvatar id={m.id} name={m.name} size="md" tooltip={false} />}
                   endContent={
-                    <HStack gap={2} vAlign="center">
-                      {st.dues.length > 0 && <Token size="sm" color="yellow" label={`${st.dues.length} due`} />}
-                      <ActiveTag isActive={st.active} />
-                    </HStack>
+                    isPhone ? (
+                      <Icon icon={ChevronRightIcon} size="sm" color="secondary" />
+                    ) : (
+                      <HStack gap={2} vAlign="center">
+                        {st.dues.length > 0 && <Token size="sm" color="yellow" label={`${st.dues.length} due`} />}
+                        <ActiveTag isActive={st.active} />
+                      </HStack>
+                    )
                   }
                   href={`#/members/${m.id}`}
                 />
@@ -188,23 +224,27 @@ export function ActiveTag({isActive}: {isActive: boolean}) {
 
 /** Avatar, name and role line shared by a member's page and the account page. */
 export function ProfileHeader({m, extra}: {m: Member; extra?: string}) {
+  const {isPhone, isCompact} = useMobileLayout();
   return (
-    <HStack gap={4} vAlign="center">
-      <MemberAvatar id={m.id} name={m.name} size={72} tooltip={false} />
-      <VStack gap={1}>
-        <HStack gap={2} vAlign="center" wrap="wrap">
-          <Heading level={1} textWrap="balance">{m.name}</Heading>
-          <RoleToken role={m.role} />
-        </HStack>
-        <Text color="secondary">{m.school}, {m.district}</Text>
-        {extra && <Text type="supporting" color="secondary">{extra}</Text>}
-      </VStack>
+    <HStack gap={isPhone ? 3 : 4} vAlign={isPhone ? 'start' : 'center'}>
+      <MemberAvatar id={m.id} name={m.name} size={isCompact ? 60 : 72} tooltip={false} />
+      <StackItem size="fill">
+        <VStack gap={1}>
+          <HStack gap={2} vAlign="center" wrap="wrap">
+            <Heading level={1} textWrap="balance">{m.name}</Heading>
+            <RoleToken role={m.role} />
+          </HStack>
+          <Text color="secondary" textWrap="pretty">{m.school}, {m.district}</Text>
+          {extra && <Text type="supporting" color="secondary" textWrap="pretty">{extra}</Text>}
+        </VStack>
+      </StackItem>
     </HStack>
   );
 }
 
 export function MemberDetail({db, me, id}: {db: DB; me: Member; id: string}) {
   const {status, byId} = derive(db);
+  const {isPhone} = useMobileLayout();
   const cfg = getSettings(db);
   const m = byId.get(id);
   const [paying, setPaying] = useState(false);
@@ -236,17 +276,28 @@ export function MemberDetail({db, me, id}: {db: DB; me: Member; id: string}) {
         onPay={canCollect && st.dues.length > 0 ? () => setPaying(true) : undefined}
       />
       {canCollect && st.dues.length > 0 && (
-        <Card variant="yellow" padding={5} elevation="low">
-          <HStack gap={4} vAlign="center" wrap="wrap">
-            <StackItem size="fill">
+        <Card variant="yellow" padding={isPhone ? 4 : 5} elevation="low">
+          {isPhone ? (
+            <VStack gap={3} hAlign="stretch">
               <VStack gap={0.5}>
                 <Text type="supporting" color="secondary">Subscription dues</Text>
                 <Text type="display-3" weight="semibold" hasTabularNumbers>{inr(st.dues.length * cfg.fee)}</Text>
                 <Text type="supporting" color="secondary">{st.dues.length} month{st.dues.length > 1 ? 's' : ''} unpaid</Text>
               </VStack>
-            </StackItem>
-            <Button label="Record payment" variant="primary" size="lg" icon={<Icon icon={WalletIcon} />} onClick={() => setPaying(true)} />
-          </HStack>
+              <Button label="Record payment" variant="primary" size="lg" width="full" icon={<Icon icon={WalletIcon} />} onClick={() => setPaying(true)} />
+            </VStack>
+          ) : (
+            <HStack gap={4} vAlign="center" wrap="wrap">
+              <StackItem size="fill">
+                <VStack gap={0.5}>
+                  <Text type="supporting" color="secondary">Subscription dues</Text>
+                  <Text type="display-3" weight="semibold" hasTabularNumbers>{inr(st.dues.length * cfg.fee)}</Text>
+                  <Text type="supporting" color="secondary">{st.dues.length} month{st.dues.length > 1 ? 's' : ''} unpaid</Text>
+                </VStack>
+              </StackItem>
+              <Button label="Record payment" variant="primary" size="lg" icon={<Icon icon={WalletIcon} />} onClick={() => setPaying(true)} />
+            </HStack>
+          )}
         </Card>
       )}
       {me.role === 'admin' && m.id !== me.id && (
@@ -292,11 +343,30 @@ export function MemberDetail({db, me, id}: {db: DB; me: Member; id: string}) {
 }
 
 export function CaseRows({cases}: {cases: DB['cases']}) {
+  const {isPhone} = useMobileLayout();
   return (
     <Card padding={0}>
-      <List hasDividers>
+      <List hasDividers density={isPhone ? 'spacious' : undefined}>
         {cases.map((c) => (
-          <ListItem key={c.id} label={c.title} description={`#${c.no} · ${inr(c.amount)}`} endContent={<CaseStatus c={c} />} href={`#/cases/${c.id}`} />
+          <ListItem
+            key={c.id}
+            align={isPhone ? 'start' : 'center'}
+            label={<Text weight="semibold" textWrap="pretty">{c.title}</Text>}
+            description={
+              isPhone ? (
+                <VStack gap={1}>
+                  <Text type="supporting" color="secondary" hasTabularNumbers>
+                    #{c.no} · {inr(c.amount)}
+                  </Text>
+                  <CaseStatus c={c} />
+                </VStack>
+              ) : (
+                `#${c.no} · ${inr(c.amount)}`
+              )
+            }
+            endContent={isPhone ? <Icon icon={ChevronRightIcon} size="sm" color="secondary" /> : <CaseStatus c={c} />}
+            href={`#/cases/${c.id}`}
+          />
         ))}
       </List>
     </Card>
@@ -322,6 +392,20 @@ function paidVariantForStreak(streak: number): CardVariant {
   return 'contrib-l1';
 }
 
+function mobileTileVariant(status: HeatmapCell['status']): CardVariant {
+  if (status === 'paid') return 'month-tile-paid';
+  if (status === 'due') return 'month-tile-due';
+  if (status === 'missed') return 'month-tile-missed';
+  return 'month-tile-empty';
+}
+
+function mobileTileDot(status: HeatmapCell['status']): 'success' | 'warning' | 'error' | 'neutral' {
+  if (status === 'paid') return 'success';
+  if (status === 'due') return 'warning';
+  if (status === 'missed') return 'error';
+  return 'neutral';
+}
+
 export function MembershipCard({
   st,
   joined,
@@ -335,12 +419,15 @@ export function MembershipCard({
   fee?: number;
   onPay?: () => void;
 }) {
+  const {isPhone, isVeryNarrow, isLargeText} = useMobileLayout();
   const [range, setRange] = useState<'3y' | '1y'>('3y');
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
 
   const nowKey = monthKey();
   const currentYear = Number(nowKey.slice(0, 4));
-  const years = range === '3y' ? [currentYear - 2, currentYear - 1, currentYear] : [currentYear];
+  const [mobileYear, setMobileYear] = useState<number>(currentYear);
+  const yearChoices = [currentYear - 2, currentYear - 1, currentYear];
+  const years = isPhone ? [mobileYear] : range === '3y' ? yearChoices : [currentYear];
 
   // Compute running consecutive streak up to every month so GitHub-style emerald intensity deepens along unbroken streaks
   const streakAt = (key: string) => {
@@ -388,7 +475,7 @@ export function MembershipCard({
   const selected = selectedKey ? allCells.find((c) => c.key === selectedKey) ?? null : null;
 
   return (
-    <Card padding={5} elevation="low">
+    <Card padding={isPhone ? 4 : 5} elevation="low">
       <VStack gap={4}>
         <HStack gap={3} vAlign="center" wrap="wrap">
           <StackItem size="fill">
@@ -397,23 +484,38 @@ export function MembershipCard({
                 <Heading level={2}>Membership</Heading>
                 <ActiveTag isActive={st.active} />
               </HStack>
-              <Text type="supporting" color="secondary">
+              <Text type="supporting" color="secondary" textWrap="pretty">
                 {paidCount} contribution{paidCount === 1 ? '' : 's'} in {years.length === 1 ? years[0] : `${years[0]}–${years[years.length - 1]}`}
                 {` · ${st.streak} continuous month${st.streak === 1 ? '' : 's'} paid`}
                 {!st.active && ` · ${Math.max(0, activeAfter - st.streak)} more to become active`}
               </Text>
             </VStack>
           </StackItem>
-          <SegmentedControl
-            label="Contribution range"
-            value={range}
-            onChange={(v) => { setRange(v as '3y' | '1y'); setSelectedKey(null); }}
-            size="sm"
-          >
-            <SegmentedControlItem value="1y" label="1Y" />
-            <SegmentedControlItem value="3y" label="3Y" />
-          </SegmentedControl>
+          {!isPhone && (
+            <SegmentedControl
+              label="Contribution range"
+              value={range}
+              onChange={(v) => { setRange(v as '3y' | '1y'); setSelectedKey(null); }}
+              size="sm"
+            >
+              <SegmentedControlItem value="1y" label="1Y" />
+              <SegmentedControlItem value="3y" label="3Y" />
+            </SegmentedControl>
+          )}
         </HStack>
+
+        {isPhone && (
+          <SegmentedControl
+            label="Select year"
+            value={String(mobileYear)}
+            onChange={(v) => { setMobileYear(Number(v)); setSelectedKey(null); }}
+            layout="fill"
+          >
+            {yearChoices.map((y) => (
+              <SegmentedControlItem key={y} value={String(y)} label={String(y)} />
+            ))}
+          </SegmentedControl>
+        )}
 
         {!st.active && (
           <ProgressBar
@@ -427,74 +529,111 @@ export function MembershipCard({
           />
         )}
 
-        <Card variant="muted" padding={4}>
-          <VStack gap={2}>
-            <HStack gap={2} vAlign="center">
-              <VStack width={36}>
-                <Text type="supporting" color="secondary" size="2xs">Year</Text>
-              </VStack>
-              <StackItem size="fill">
-                <Grid columns={12} gap={1}>
-                  {MONTHS_SHORT.map((m) => (
-                    <Text key={m} size="2xs" color="secondary" justify="center">
-                      {m}
-                    </Text>
-                  ))}
-                </Grid>
-              </StackItem>
-            </HStack>
-
-            {rows.map(({year, cells}) => (
-              <HStack key={year} gap={2} vAlign="center">
+        {isPhone ? (
+          <VStack gap={3}>
+            <Grid columns={isVeryNarrow || isLargeText ? 3 : 4} gap={2}>
+              {rows[0].cells.map((cell, idx) => {
+                const isSelected = selectedKey === cell.key;
+                const statusWord =
+                  cell.status === 'paid' ? 'Paid'
+                  : cell.status === 'due' ? 'Due'
+                  : cell.status === 'missed' ? 'Missed'
+                  : '—';
+                return (
+                  <ClickableCard
+                    key={cell.key}
+                    label={cell.tooltip}
+                    variant={mobileTileVariant(cell.status)}
+                    elevation={isSelected ? 'med' : 'none'}
+                    padding={2}
+                    onClick={() => setSelectedKey(isSelected ? null : cell.key)}
+                  >
+                    <VStack gap={0.5} hAlign="center" vAlign="center">
+                      <Text weight="semibold" textWrap="nowrap">{MONTHS_SHORT[idx]}</Text>
+                      <HStack gap={1} vAlign="center">
+                        <StatusDot variant={mobileTileDot(cell.status)} label={statusWord} />
+                        <Text size="xsm" color="secondary" textWrap="nowrap">{statusWord}</Text>
+                      </HStack>
+                    </VStack>
+                  </ClickableCard>
+                );
+              })}
+            </Grid>
+            <Text type="supporting" color="secondary" textWrap="pretty">
+              {eligibleCount > 0 ? `${Math.round((paidCount / eligibleCount) * 100)}% consistency in ${mobileYear} · ` : ''}
+              Tap any month to see details
+            </Text>
+          </VStack>
+        ) : (
+          <Card variant="muted" padding={4}>
+            <VStack gap={2}>
+              <HStack gap={2} vAlign="center">
                 <VStack width={36}>
-                  <Text size="sm" color="secondary" hasTabularNumbers>{year}</Text>
+                  <Text type="supporting" color="secondary" size="2xs">Year</Text>
                 </VStack>
                 <StackItem size="fill">
                   <Grid columns={12} gap={1}>
-                    {cells.map((cell) => {
-                      const isSelected = selectedKey === cell.key;
-                      return (
-                        <Tooltip key={cell.key} content={cell.tooltip} placement="above" delay={60}>
-                          <ClickableCard
-                            label={cell.tooltip}
-                            variant={cell.variant}
-                            elevation={isSelected ? 'med' : 'none'}
-                            padding={0}
-                            height={24}
-                            onClick={() => setSelectedKey(isSelected ? null : cell.key)}
-                          />
-                        </Tooltip>
-                      );
-                    })}
+                    {MONTHS_SHORT.map((m) => (
+                      <Text key={m} size="2xs" color="secondary" justify="center">
+                        {m}
+                      </Text>
+                    ))}
                   </Grid>
                 </StackItem>
               </HStack>
-            ))}
 
-            <HStack gap={3} vAlign="center" hAlign="between" wrap="wrap" paddingBlockStart={2}>
-              <HStack gap={3} vAlign="center" wrap="wrap">
-                <HStack gap={1} vAlign="center">
-                  <Card variant="contrib-due" width={12} height={12} padding={0} />
-                  <Text size="sm" color="secondary">Due now</Text>
+              {rows.map(({year, cells}) => (
+                <HStack key={year} gap={2} vAlign="center">
+                  <VStack width={36}>
+                    <Text size="sm" color="secondary" hasTabularNumbers>{year}</Text>
+                  </VStack>
+                  <StackItem size="fill">
+                    <Grid columns={12} gap={1}>
+                      {cells.map((cell) => {
+                        const isSelected = selectedKey === cell.key;
+                        return (
+                          <Tooltip key={cell.key} content={cell.tooltip} placement="above" delay={60}>
+                            <ClickableCard
+                              label={cell.tooltip}
+                              variant={cell.variant}
+                              elevation={isSelected ? 'med' : 'none'}
+                              padding={0}
+                              height={24}
+                              onClick={() => setSelectedKey(isSelected ? null : cell.key)}
+                            />
+                          </Tooltip>
+                        );
+                      })}
+                    </Grid>
+                  </StackItem>
+                </HStack>
+              ))}
+
+              <HStack gap={3} vAlign="center" hAlign="between" wrap="wrap" paddingBlockStart={2}>
+                <HStack gap={3} vAlign="center" wrap="wrap">
+                  <HStack gap={1} vAlign="center">
+                    <Card variant="contrib-due" width={12} height={12} padding={0} />
+                    <Text size="sm" color="secondary">Due now</Text>
+                  </HStack>
+                  <HStack gap={1} vAlign="center">
+                    <Card variant="contrib-missed" width={12} height={12} padding={0} />
+                    <Text size="sm" color="secondary">Missed</Text>
+                  </HStack>
+                  <Text size="sm" color="secondary">
+                    {eligibleCount > 0 ? `${Math.round((paidCount / eligibleCount) * 100)}% consistency` : ''}
+                  </Text>
                 </HStack>
                 <HStack gap={1} vAlign="center">
-                  <Card variant="contrib-missed" width={12} height={12} padding={0} />
-                  <Text size="sm" color="secondary">Missed</Text>
+                  <Text size="sm" color="secondary">Less</Text>
+                  {LEGEND_SCALE.map((v) => (
+                    <Card key={v} variant={v} width={12} height={12} padding={0} />
+                  ))}
+                  <Text size="sm" color="secondary">More</Text>
                 </HStack>
-                <Text size="sm" color="secondary">
-                  {eligibleCount > 0 ? `${Math.round((paidCount / eligibleCount) * 100)}% consistency` : ''}
-                </Text>
               </HStack>
-              <HStack gap={1} vAlign="center">
-                <Text size="sm" color="secondary">Less</Text>
-                {LEGEND_SCALE.map((v) => (
-                  <Card key={v} variant={v} width={12} height={12} padding={0} />
-                ))}
-                <Text size="sm" color="secondary">More</Text>
-              </HStack>
-            </HStack>
-          </VStack>
-        </Card>
+            </VStack>
+          </Card>
+        )}
 
         {selected && (
           <Card

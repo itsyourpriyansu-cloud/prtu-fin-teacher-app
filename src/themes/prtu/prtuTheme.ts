@@ -49,6 +49,92 @@ export const prtuTheme = defineTheme({
     '--radius-container': '1.25rem',
     '--radius-page': '2rem',
   },
+  // Mobile-only typography, spacing, and touch-target adaptations (desktop >= 768px stays untouched).
+  // Built for age-inclusive readability (ages 22–65+) and small-to-large phones (320px–767px).
+  adaptations: {
+    widthBreakpoints: {
+      sm: 400,
+      md: 768,
+      lg: 1024,
+      xl: 1280,
+      '2xl': 1536,
+    },
+    rules: [
+      {
+        when: {width: {below: 'md'}},
+        value: {
+          tokens: {
+            // 16px body & labels (prevents iOS auto-zoom, comfortable across age groups)
+            '--font-size-xs': '0.75rem',
+            '--font-size-sm': '0.875rem',
+            '--font-size-base': '1rem',
+            '--font-size-lg': '1.125rem',
+            '--font-size-xl': '1.25rem',
+            '--font-size-2xl': '1.5rem',
+            '--font-size-3xl': '1.5rem',
+            '--font-size-4xl': '1.75rem',
+            '--font-size-5xl': '2rem',
+            // Generous line heights for calm scanning and senior readability
+            '--text-body-leading': '1.55',
+            '--text-supporting-leading': '1.5',
+            '--text-label-leading': '1.45',
+            '--text-heading-1-leading': '1.25',
+            '--text-heading-2-leading': '1.3',
+            '--text-heading-3-leading': '1.35',
+            // 44px+ WCAG / Apple HIG touch targets for every interactive control
+            '--size-element-sm': '2.375rem',
+            '--size-element-md': '2.75rem',
+            '--size-element-lg': '3.125rem',
+          },
+          components: {
+            'app-shell': {
+              base: {
+                // Disable fixed background attachment on mobile to prevent scroll jank
+                backgroundAttachment: 'scroll',
+              },
+            },
+            center: {
+              base: {
+                backgroundAttachment: 'scroll',
+              },
+            },
+          },
+        },
+      },
+      {
+        // Compact / narrow phones (320px–399px): refine display figures so large INR values never clip
+        when: {width: {below: 'sm'}},
+        value: {
+          tokens: {
+            '--font-size-2xl': '1.375rem',
+            '--font-size-3xl': '1.3125rem',
+            '--font-size-4xl': '1.5625rem',
+          },
+        },
+      },
+      {
+        // Touch devices always get comfortable tap heights
+        when: {pointer: 'coarse'},
+        value: {
+          tokens: {
+            '--size-element-sm': '2.5rem',
+            '--size-element-md': '2.75rem',
+            '--size-element-lg': '3.125rem',
+          },
+        },
+      },
+      {
+        // High-contrast accessibility preference: sharper borders & clear text separation
+        when: {contrast: 'more'},
+        value: {
+          tokens: {
+            '--color-border': ['#64748b', '#94a3b8'],
+            '--color-border-emphasized': ['#334155', '#cbd5e1'],
+          },
+        },
+      },
+    ],
+  },
   components: {
     'app-shell': {
       base: {
@@ -193,7 +279,7 @@ export const prtuTheme = defineTheme({
         boxShadow: 'none',
         color: 'var(--color-text-secondary)',
         minWidth: '0px',
-        minHeight: '62px',
+        minHeight: '54px',
       },
       'variant:dock-tab-active': {
         borderRadius: '9999px',
@@ -204,7 +290,40 @@ export const prtuTheme = defineTheme({
         color: 'var(--color-background-card)',
         boxShadow: '0 8px 18px -4px color-mix(in srgb, var(--color-text-primary) 42%, transparent)',
         minWidth: '0px',
-        minHeight: '62px',
+        minHeight: '54px',
+      },
+      // Accessible monthly tile buttons on mobile membership calendar (clear 48px+ tap targets)
+      'variant:month-tile-paid': {
+        borderRadius: 'var(--radius-element)',
+        backgroundColor: 'color-mix(in srgb, var(--color-success) 16%, var(--color-background-card))',
+        borderWidth: '1px',
+        borderStyle: 'solid',
+        borderColor: 'color-mix(in srgb, var(--color-success) 48%, transparent)',
+        minHeight: '52px',
+      },
+      'variant:month-tile-due': {
+        borderRadius: 'var(--radius-element)',
+        backgroundColor: 'color-mix(in srgb, var(--color-warning) 18%, var(--color-background-card))',
+        borderWidth: '1.5px',
+        borderStyle: 'solid',
+        borderColor: 'var(--color-warning)',
+        minHeight: '52px',
+      },
+      'variant:month-tile-missed': {
+        borderRadius: 'var(--radius-element)',
+        backgroundColor: 'color-mix(in srgb, var(--color-error) 16%, var(--color-background-card))',
+        borderWidth: '1.5px',
+        borderStyle: 'solid',
+        borderColor: 'var(--color-error)',
+        minHeight: '52px',
+      },
+      'variant:month-tile-empty': {
+        borderRadius: 'var(--radius-element)',
+        backgroundColor: 'var(--color-background-muted)',
+        borderWidth: '1px',
+        borderStyle: 'solid',
+        borderColor: 'var(--color-border)',
+        minHeight: '52px',
       },
     },
     'clickable-card': {

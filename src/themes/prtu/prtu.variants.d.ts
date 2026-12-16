@@ -36,5 +36,9 @@ declare module '@astryxdesign/core/Card' {
     'dock-track': true;
     'dock-tab': true;
     'dock-tab-active': true;
+    'month-tile-paid': true;
+    'month-tile-due': true;
+    'month-tile-missed': true;
+    'month-tile-empty': true;
   }
 }

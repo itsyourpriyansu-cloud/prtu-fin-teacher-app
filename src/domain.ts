@@ -105,6 +105,16 @@ export function tally(p: Poll) {
 }
 export const passes = (t: { yes: number; no: number }) => t.yes > t.no; // Yes > 50% of Yes+No; N/A ignored, 0 votes fails
 
+/** Only the Admin can inspect live or final voting tallies and results. */
+export const canViewPollResults = (role: Role): boolean => role === 'admin';
+
+/** Redacts vote tallies/results from closed-poll history lines for non-admin viewers. */
+export function formatHistoryText(text: string, role: Role): string {
+  if (canViewPollResults(role)) return text;
+  const m = text.match(/^Poll round (\d+) closed:/i);
+  return m ? `Poll round ${m[1]} closed` : text;
+}
+
 export const uid = () => Math.random().toString(36).slice(2, 10);
 
 export interface CaseInput {
@@ -432,7 +442,7 @@ export function notificationsFor(
           kind: 'update',
           tone,
           title: `Case #${c.no} · ${caseLabel(c)}`,
-          description: `${c.title} — ${lastEvent.text}`,
+          description: `${c.title} — ${formatHistoryText(lastEvent.text, me.role)}`,
           href,
           at: lastAt,
         });

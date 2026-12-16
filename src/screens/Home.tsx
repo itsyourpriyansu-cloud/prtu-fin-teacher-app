@@ -26,14 +26,15 @@ import {
   DocumentArrowUpIcon,
   HandThumbDownIcon,
   HandThumbUpIcon,
+  LockClosedIcon,
   PlusIcon,
   WalletIcon,
 } from '@heroicons/react/24/outline';
 import {LedgerRow, TransactionReceiptSheet} from './Ledger';
 import {PaySheet} from './Members';
-import {CATEGORY_LABEL, getSettings, inr, lastPoll, monthKey, tally, tasksFor, type TaskKind} from '../domain';
+import {canViewPollResults, CATEGORY_LABEL, getSettings, inr, lastPoll, monthKey, tally, tasksFor, type TaskKind} from '../domain';
 import {act, derive} from '../store';
-import {ago, CATEGORY_PHOTO, MemberAvatar, photo, RoleToken, TreasuryBento} from '../ui';
+import {ago, CATEGORY_PHOTO, MemberAvatar, photo, RoleToken, TreasuryBento, useMobileLayout} from '../ui';
 import type {Case, DB, LedgerEntry, Member, Vote} from '../types';
 
 const VOTE_LABEL: Record<Vote, string> = {yes: 'Yes', no: 'No', na: 'N/A'};
@@ -51,6 +52,7 @@ const TASK_STYLE: Record<TaskKind, {color: TokenColor; icon: typeof WalletIcon; 
 
 export function Home({db, me}: {db: DB; me: Member}) {
   const {balance, byId, status} = derive(db);
+  const {isPhone, isCompact} = useMobileLayout();
   const cfg = getSettings(db);
   const st = status.get(me.id)!;
   const tasks = tasksFor(db, me, st);
@@ -73,25 +75,54 @@ export function Home({db, me}: {db: DB; me: Member}) {
 
   const quickAction =
     st.dues.length > 0 ? (
-      <Button label={`Pay ${inr(st.dues.length * cfg.fee)}`} variant="primary" icon={<Icon icon={WalletIcon} />} onClick={() => setPaying(true)} />
+      <Button
+        label={`Pay ${inr(st.dues.length * cfg.fee)}`}
+        variant="primary"
+        size={isPhone ? 'lg' : 'md'}
+        width={isCompact ? 'full' : undefined}
+        icon={<Icon icon={WalletIcon} />}
+        onClick={() => setPaying(true)}
+      />
     ) : st.active && !hasOpenCase ? (
-      <Button label="New case" variant="primary" icon={<Icon icon={PlusIcon} />} href="#/cases/new" />
+      <Button
+        label="New case"
+        variant="primary"
+        size={isPhone ? 'lg' : 'md'}
+        width={isCompact ? 'full' : undefined}
+        icon={<Icon icon={PlusIcon} />}
+        href="#/cases/new"
+      />
     ) : undefined;
 
+  const greetingHeader = isCompact ? (
+    <VStack gap={3} hAlign="stretch">
+      <VStack gap={1}>
+        <HStack gap={2} vAlign="center" wrap="wrap">
+          <Text color="secondary">Namaste</Text>
+          <RoleToken role={me.role} />
+        </HStack>
+        <Heading level={1} type="display-3" textWrap="balance">{me.name.split(' ')[0]}</Heading>
+      </VStack>
+      {quickAction}
+    </VStack>
+  ) : (
+    <HStack gap={3} vAlign="end" wrap="wrap">
+      <StackItem size="fill">
+        <VStack gap={1}>
+          <HStack gap={2} vAlign="center" wrap="wrap">
+            <Text color="secondary">Namaste</Text>
+            <RoleToken role={me.role} />
+          </HStack>
+          <Heading level={1} type="display-3" textWrap="balance">{me.name.split(' ')[0]}</Heading>
+        </VStack>
+      </StackItem>
+      {quickAction}
+    </HStack>
+  );
+
   return (
-    <VStack gap={6}>
-      <HStack gap={3} vAlign="end" wrap="wrap">
-        <StackItem size="fill">
-          <VStack gap={1}>
-            <HStack gap={2} vAlign="center" wrap="wrap">
-              <Text color="secondary">Namaste</Text>
-              <RoleToken role={me.role} />
-            </HStack>
-            <Heading level={1} type="display-3" textWrap="balance">{me.name.split(' ')[0]}</Heading>
-          </VStack>
-        </StackItem>
-        {quickAction}
-      </HStack>
+    <VStack gap={isPhone ? 5 : 6}>
+      {greetingHeader}
 
       <TreasuryBento
         featured={{
@@ -161,6 +192,10 @@ export function Home({db, me}: {db: DB; me: Member}) {
           footerValue: st.dues.length > 0 ? inr(st.dues.length * cfg.fee) : st.active ? 'Voting unlocked' : `${Math.max(0, cfg.activeAfter - st.streak)} mo left`,
           href: '#/me',
         }}
+        mobileCollapsibleCharts={{
+          title: 'Participation & membership streak',
+          summary: `${activePct}% active teachers · Your streak: ${st.streak} mo`,
+        }}
       />
 
       {tasks.length > 0 && (
@@ -179,6 +214,7 @@ export function Home({db, me}: {db: DB; me: Member}) {
                 return (
                   <ListItem
                     key={`${t.href}-${i}`}
+                    align={isPhone ? 'start' : 'center'}
                     startContent={
                       applicant ? (
                         <MemberAvatar id={applicant.id} name={applicant.name} size="md" tooltip={false} />
@@ -196,29 +232,50 @@ export function Home({db, me}: {db: DB; me: Member}) {
                       </Text>
                     }
                     description={
-                      <Text type="supporting" color="secondary" textWrap="pretty">
-                        {applicant
-                          ? `${applicant.name} · ${meta.context}`
-                          : t.sub ?? meta.context}
-                      </Text>
+                      <VStack gap={1}>
+                        <Text type="supporting" color="secondary" textWrap="pretty">
+                          {applicant
+                            ? `${applicant.name} · ${meta.context}`
+                            : t.sub ?? meta.context}
+                        </Text>
+                        {isPhone && (
+                          <HStack gap={2} vAlign="center" wrap="wrap">
+                            <Token
+                              size="sm"
+                              color={meta.color}
+                              icon={<Icon icon={meta.icon} size="xsm" color="inherit" />}
+                              label={t.cta}
+                            />
+                            {t.amount !== undefined && (
+                              <Text weight="bold" hasTabularNumbers textWrap="nowrap">
+                                {inr(t.amount)}
+                              </Text>
+                            )}
+                          </HStack>
+                        )}
+                      </VStack>
                     }
                     endContent={
-                      <HStack gap={2} vAlign="center">
-                        <VStack gap={1} hAlign="end">
-                          {t.amount !== undefined && (
-                            <Text weight="bold" hasTabularNumbers textWrap="nowrap">
-                              {inr(t.amount)}
-                            </Text>
-                          )}
-                          <Token
-                            size="sm"
-                            color={meta.color}
-                            icon={<Icon icon={meta.icon} size="xsm" color="inherit" />}
-                            label={t.cta}
-                          />
-                        </VStack>
-                        {chevron}
-                      </HStack>
+                      isPhone ? (
+                        chevron
+                      ) : (
+                        <HStack gap={2} vAlign="center">
+                          <VStack gap={1} hAlign="end">
+                            {t.amount !== undefined && (
+                              <Text weight="bold" hasTabularNumbers textWrap="nowrap">
+                                {inr(t.amount)}
+                              </Text>
+                            )}
+                            <Token
+                              size="sm"
+                              color={meta.color}
+                              icon={<Icon icon={meta.icon} size="xsm" color="inherit" />}
+                              label={t.cta}
+                            />
+                          </VStack>
+                          {chevron}
+                        </HStack>
+                      )
                     }
                     onClick={isDues ? () => setPaying(true) : undefined}
                     href={isDues ? undefined : t.href}
@@ -294,11 +351,13 @@ function GPayPollCard({
   me: Member;
   isActiveMember: boolean;
 }) {
+  const {isPhone} = useMobileLayout();
   const p = lastPoll(c)!;
-  const t = tally(p);
-  const counted = t.yes + t.no;
-  const totalVotes = counted + t.na;
-  const yesPct = counted ? Math.round((t.yes / counted) * 100) : 0;
+  const showResults = canViewPollResults(me.role);
+  const t = showResults ? tally(p) : undefined;
+  const counted = t ? t.yes + t.no : 0;
+  const totalVotes = t ? counted + t.na : 0;
+  const yesPct = t && counted ? Math.round((t.yes / counted) * 100) : 0;
   const isPassing = yesPct > 50;
   const myVote = p.votes[me.id];
   const isOwn = c.memberId === me.id;
@@ -324,6 +383,7 @@ function GPayPollCard({
         <List density="spacious">
           <ListItem
             href={`#/cases/${c.id}`}
+            align={isPhone ? 'start' : 'center'}
             startContent={
               applicant ? (
                 <MemberAvatar id={applicant.id} name={applicant.name} size="md" tooltip={false} />
@@ -337,95 +397,146 @@ function GPayPollCard({
               </Text>
             }
             description={
-              <Text type="supporting" color="secondary" textWrap="pretty">
-                {applicant ? `${applicant.name} · ` : ''}{CATEGORY_LABEL[c.category]}
-              </Text>
+              <VStack gap={1}>
+                <Text type="supporting" color="secondary" textWrap="pretty">
+                  {applicant ? `${applicant.name} · ` : ''}{CATEGORY_LABEL[c.category]}
+                </Text>
+                {isPhone && (
+                  <HStack gap={2} vAlign="center" wrap="wrap">
+                    <Text size="lg" weight="bold" hasTabularNumbers textWrap="nowrap">
+                      {inr(c.amount)}
+                    </Text>
+                    <Text type="supporting" color="secondary" textWrap="nowrap">
+                      · Ends {ago(p.endsAt)}
+                    </Text>
+                  </HStack>
+                )}
+              </VStack>
             }
             endContent={
-              <HStack gap={1.5} vAlign="center">
-                <VStack gap={0} hAlign="end">
-                  <Text size="lg" weight="bold" hasTabularNumbers textWrap="nowrap">
-                    {inr(c.amount)}
-                  </Text>
-                  <Text type="supporting" color="secondary" textWrap="nowrap">
-                    Ends {ago(p.endsAt)}
-                  </Text>
-                </VStack>
+              isPhone ? (
                 <Icon icon={ChevronRightIcon} size="sm" color="secondary" />
-              </HStack>
+              ) : (
+                <HStack gap={1.5} vAlign="center">
+                  <VStack gap={0} hAlign="end">
+                    <Text size="lg" weight="bold" hasTabularNumbers textWrap="nowrap">
+                      {inr(c.amount)}
+                    </Text>
+                    <Text type="supporting" color="secondary" textWrap="nowrap">
+                      Ends {ago(p.endsAt)}
+                    </Text>
+                  </VStack>
+                  <Icon icon={ChevronRightIcon} size="sm" color="secondary" />
+                </HStack>
+              )
             }
           />
         </List>
 
         <VStack paddingInline={4} paddingBlockStart={1} paddingBlockEnd={4} gap={2}>
-          <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
-            <HStack gap={1.5} vAlign="center">
-              <StatusDot
+          {showResults ? (
+            <>
+              <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
+                <HStack gap={1.5} vAlign="center" wrap="wrap">
+                  <StatusDot
+                    variant={isPassing ? 'success' : 'warning'}
+                    label={isPassing ? 'Leading to pass' : 'Below 50%'}
+                  />
+                  <Text type="supporting" weight="semibold" hasTabularNumbers>
+                    {yesPct}% Yes
+                  </Text>
+                  <Text type="supporting" color="secondary" hasTabularNumbers>
+                    · {totalVotes} vote{totalVotes === 1 ? '' : 's'}
+                  </Text>
+                </HStack>
+                <HStack gap={2} vAlign="center">
+                  {myVote && (
+                    <HStack gap={1} vAlign="center">
+                      <Icon icon={CheckCircleIcon} size="xsm" color="success" />
+                      <Text type="supporting" color="accent" weight="medium">
+                        Voted {VOTE_LABEL[myVote]}
+                      </Text>
+                    </HStack>
+                  )}
+                  <Token
+                    size="sm"
+                    color="purple"
+                    icon={<Icon icon={LockClosedIcon} size="xsm" color="inherit" />}
+                    label="Admin only"
+                  />
+                </HStack>
+              </HStack>
+              <ProgressBar
+                label={`${yesPct}% Yes`}
+                isLabelHidden
+                value={yesPct}
+                max={100}
                 variant={isPassing ? 'success' : 'warning'}
-                label={isPassing ? 'Leading to pass' : 'Below 50%'}
               />
-              <Text type="supporting" weight="semibold" hasTabularNumbers>
-                {yesPct}% Yes
-              </Text>
-              <Text type="supporting" color="secondary" hasTabularNumbers>
-                · {totalVotes} vote{totalVotes === 1 ? '' : 's'}
-              </Text>
-            </HStack>
-            {myVote ? (
-              <HStack gap={1} vAlign="center">
-                <Icon icon={CheckCircleIcon} size="xsm" color="success" />
-                <Text type="supporting" color="accent" weight="medium">
-                  Voted {VOTE_LABEL[myVote]}
+            </>
+          ) : (
+            <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
+              <HStack gap={1.5} vAlign="center">
+                <StatusDot variant="accent" isPulsing label="Secret ballot open" />
+                <Text type="supporting" color="secondary" textWrap="pretty">
+                  Vote independently · results visible to Admin only
                 </Text>
               </HStack>
-            ) : (
-              <Text type="supporting" color="secondary">
-                Needs &gt;50% to pass
-              </Text>
-            )}
-          </HStack>
-          <ProgressBar
-            label={`${yesPct}% Yes`}
-            isLabelHidden
-            value={yesPct}
-            max={100}
-            variant={isPassing ? 'success' : 'warning'}
-          />
+              {myVote && (
+                <HStack gap={1} vAlign="center">
+                  <Icon icon={CheckCircleIcon} size="xsm" color="success" />
+                  <Text type="supporting" color="accent" weight="medium">
+                    Voted {VOTE_LABEL[myVote]}
+                  </Text>
+                </HStack>
+              )}
+            </HStack>
+          )}
         </VStack>
 
         <Divider isFullBleed />
 
-        <VStack paddingInline={4} paddingBlock={3}>
+        <VStack paddingInline={4} paddingBlock={3} gap={2}>
           {canQuickVote ? (
-            <Grid columns={3} gap={2}>
-              <Button
-                label="Yes"
-                size="sm"
-                width="full"
-                variant={myVote === 'yes' || !myVote ? 'primary' : 'secondary'}
-                icon={<Icon icon={myVote === 'yes' ? CheckIcon : HandThumbUpIcon} size="xsm" />}
-                aria-pressed={myVote === 'yes'}
-                onClick={() => castVote('yes')}
-              />
-              <Button
-                label="No"
-                size="sm"
-                width="full"
-                variant={myVote === 'no' ? 'destructive' : 'secondary'}
-                icon={<Icon icon={myVote === 'no' ? CheckIcon : HandThumbDownIcon} size="xsm" />}
-                aria-pressed={myVote === 'no'}
-                onClick={() => castVote('no')}
-              />
-              <Button
-                label="N/A"
-                size="sm"
-                width="full"
-                variant={myVote === 'na' ? 'primary' : 'secondary'}
-                icon={myVote === 'na' ? <Icon icon={CheckIcon} size="xsm" /> : undefined}
-                aria-pressed={myVote === 'na'}
-                onClick={() => castVote('na')}
-              />
-            </Grid>
+            <>
+              <Grid columns={3} gap={2}>
+                <Button
+                  label="Yes"
+                  size={isPhone ? 'md' : 'sm'}
+                  width="full"
+                  variant={myVote === 'yes' ? 'primary' : 'secondary'}
+                  icon={<Icon icon={myVote === 'yes' ? CheckIcon : HandThumbUpIcon} size="xsm" />}
+                  aria-pressed={myVote === 'yes'}
+                  onClick={() => castVote('yes')}
+                />
+                <Button
+                  label="No"
+                  size={isPhone ? 'md' : 'sm'}
+                  width="full"
+                  variant={myVote === 'no' ? 'destructive' : 'secondary'}
+                  icon={<Icon icon={myVote === 'no' ? CheckIcon : HandThumbDownIcon} size="xsm" />}
+                  aria-pressed={myVote === 'no'}
+                  onClick={() => castVote('no')}
+                />
+                <Button
+                  label="N/A"
+                  size={isPhone ? 'md' : 'sm'}
+                  width="full"
+                  variant={myVote === 'na' ? 'primary' : 'secondary'}
+                  icon={myVote === 'na' ? <Icon icon={CheckIcon} size="xsm" /> : undefined}
+                  aria-pressed={myVote === 'na'}
+                  onClick={() => castVote('na')}
+                />
+              </Grid>
+              {isPhone && (
+                <HStack hAlign="between" vAlign="center">
+                  <Text type="supporting" color="secondary">
+                    Tap Yes, No, or N/A to vote
+                  </Text>
+                  <Link href={`#/cases/${c.id}`} color="accent">Details</Link>
+                </HStack>
+              )}
+            </>
           ) : (
             <HStack gap={2} vAlign="center" hAlign="between">
               <Text type="supporting" color="secondary">

@@ -4,9 +4,11 @@ import {Badge} from '@astryxdesign/core/Badge';
 import {BottomSheet} from '@astryxdesign/core/BottomSheet';
 import {Button} from '@astryxdesign/core/Button';
 import {Card} from '@astryxdesign/core/Card';
+import {Collapsible} from '@astryxdesign/core/Collapsible';
 import {Dialog, DialogHeader} from '@astryxdesign/core/Dialog';
 import {Divider} from '@astryxdesign/core/Divider';
 import {EmptyState} from '@astryxdesign/core/EmptyState';
+import {Grid} from '@astryxdesign/core/Grid';
 import {Heading} from '@astryxdesign/core/Heading';
 import {Icon} from '@astryxdesign/core/Icon';
 import {IconButton} from '@astryxdesign/core/IconButton';
@@ -14,10 +16,10 @@ import {HStack, Layout, LayoutContent, LayoutFooter, StackItem, VStack} from '@a
 import {List, ListItem} from '@astryxdesign/core/List';
 import {MetadataList, MetadataListItem} from '@astryxdesign/core/MetadataList';
 import {SegmentedControl, SegmentedControlItem} from '@astryxdesign/core/SegmentedControl';
+import {Selector} from '@astryxdesign/core/Selector';
 import {Text} from '@astryxdesign/core/Text';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {Token, type TokenColor} from '@astryxdesign/core/Token';
-import {useMediaQuery} from '@astryxdesign/core/hooks';
 import {
   ArrowDownLeftIcon,
   ArrowDownTrayIcon,
@@ -28,12 +30,25 @@ import {
 } from '@heroicons/react/24/outline';
 import {addMonths, inr, monthKey} from '../domain';
 import {derive, toast} from '../store';
-import {CATEGORY_PHOTO, date, DualLineChartCard, LogoMark, MemberAvatar, monthlyCashflowSeries, PageTitle, photo, TreasuryBento} from '../ui';
+import {CATEGORY_PHOTO, date, DualLineChartCard, LogoMark, MemberAvatar, monthlyCashflowSeries, PageTitle, photo, TreasuryBento, useMobileLayout} from '../ui';
 import type {DB, LedgerEntry} from '../types';
 
 type Filter = 'all' | 'subscription' | 'disbursement';
 type Period = 'all' | 'month' | 'quarter';
 type ModeFilter = 'all' | 'UPI' | 'IMPS' | 'Bank transfer';
+
+const PERIOD_OPTIONS = [
+  {value: 'all', label: 'All time'},
+  {value: 'month', label: 'This month'},
+  {value: 'quarter', label: 'Last 3 months'},
+];
+
+const MODE_FILTER_OPTIONS = [
+  {value: 'all', label: 'All modes'},
+  {value: 'UPI', label: 'UPI'},
+  {value: 'IMPS', label: 'IMPS'},
+  {value: 'Bank transfer', label: 'Bank transfer'},
+];
 
 const MODE_COLOR: Record<string, TokenColor> = {
   UPI: 'purple',
@@ -80,6 +95,7 @@ function csvCell(v: string | number) {
 
 export function Ledger({db}: {db: DB}) {
   const {balance, byId} = derive(db);
+  const {isPhone, isVeryNarrow, isLargeText} = useMobileLayout();
   const [filter, setFilter] = useState<Filter>('all');
   const [period, setPeriod] = useState<Period>('all');
   const [modeFilter, setModeFilter] = useState<ModeFilter>('all');
@@ -175,7 +191,7 @@ export function Ledger({db}: {db: DB}) {
   const sixMoOut = cashflow.reduce((s, x) => s + x.outflow, 0);
 
   return (
-    <VStack gap={6}>
+    <VStack gap={isPhone ? 5 : 6}>
       <PageTitle
         title="Ledger"
         subtitle="Every rupee, in the open"
@@ -183,6 +199,7 @@ export function Ledger({db}: {db: DB}) {
           <Button
             label="Export CSV"
             variant="secondary"
+            size={isPhone ? 'md' : 'md'}
             icon={<Icon icon={ArrowDownTrayIcon} />}
             isDisabled={rows.length === 0}
             onClick={exportCsv}
@@ -229,19 +246,53 @@ export function Ledger({db}: {db: DB}) {
           {label: 'Paid out', value: inr(paidOut), pct: paidOutPct},
           {label: 'Paid in', value: inr(paidIn), pct: paidInPct},
         ]}
+        mobileCollapsibleCharts={{
+          title: 'Fund allocation chart',
+          summary: `${balancePct}% reserve · ${inr(balance)} available`,
+        }}
       />
 
-      <DualLineChartCard
-        title="Collections & payouts"
-        subtitle="6-month subscription inflows vs welfare disbursements"
-        primaryLabel="Subscriptions"
-        primaryValue={inr(sixMoIn)}
-        primaryDelta="6 mo"
-        secondaryLabel="Payouts"
-        secondaryValue={inr(sixMoOut)}
-        secondaryDelta={sixMoOut > 0 ? 'Disbursed' : undefined}
-        series={cashflow}
-      />
+      {isPhone ? (
+        <Card padding={4} elevation="low">
+          <Collapsible
+            defaultIsOpen={false}
+            trigger={
+              <VStack gap={0.5}>
+                <Text weight="semibold">6-month collections &amp; payouts</Text>
+                <Text type="supporting" color="secondary" textWrap="pretty">
+                  +{inr(sixMoIn)} received · −{inr(sixMoOut)} disbursed
+                </Text>
+              </VStack>
+            }
+          >
+            <VStack paddingBlockStart={3}>
+              <DualLineChartCard
+                title="Collections & payouts"
+                subtitle="6-month subscription inflows vs welfare disbursements"
+                primaryLabel="Subscriptions"
+                primaryValue={inr(sixMoIn)}
+                primaryDelta="6 mo"
+                secondaryLabel="Payouts"
+                secondaryValue={inr(sixMoOut)}
+                secondaryDelta={sixMoOut > 0 ? 'Disbursed' : undefined}
+                series={cashflow}
+              />
+            </VStack>
+          </Collapsible>
+        </Card>
+      ) : (
+        <DualLineChartCard
+          title="Collections & payouts"
+          subtitle="6-month subscription inflows vs welfare disbursements"
+          primaryLabel="Subscriptions"
+          primaryValue={inr(sixMoIn)}
+          primaryDelta="6 mo"
+          secondaryLabel="Payouts"
+          secondaryValue={inr(sixMoOut)}
+          secondaryDelta={sixMoOut > 0 ? 'Disbursed' : undefined}
+          series={cashflow}
+        />
+      )}
 
       <VStack gap={3}>
         <TextInput
@@ -249,7 +300,7 @@ export function Ledger({db}: {db: DB}) {
           isLabelHidden
           type="search"
           startIcon="search"
-          placeholder="Search name, case, month, or UTR number"
+          placeholder="Search name, case, month, or UTR"
           value={q}
           onChange={(val) => { setQ(val); setLimit(40); }}
           hasClear
@@ -259,25 +310,46 @@ export function Ledger({db}: {db: DB}) {
           <SegmentedControlItem value="subscription" label="Paid in" />
           <SegmentedControlItem value="disbursement" label="Paid out" />
         </SegmentedControl>
-        <HStack gap={2} wrap="wrap" vAlign="center">
-          <Token size="sm" label="All time" color={period === 'all' ? 'blue' : 'default'} onClick={() => { setPeriod('all'); setLimit(40); }} />
-          <Token size="sm" label="This month" color={period === 'month' ? 'green' : 'default'} onClick={() => { setPeriod('month'); setLimit(40); }} />
-          <Token size="sm" label="Last 3 months" color={period === 'quarter' ? 'purple' : 'default'} onClick={() => { setPeriod('quarter'); setLimit(40); }} />
-          <Divider orientation="vertical" />
-          {(['UPI', 'IMPS', 'Bank transfer'] as const).map((m) => {
-            const active = modeFilter === m;
-            return (
-              <Token
-                key={m}
-                size="sm"
-                label={m}
-                color={active ? MODE_COLOR[m] : 'default'}
-                onClick={() => { setModeFilter(active ? 'all' : m); setLimit(40); }}
-                onRemove={active ? () => { setModeFilter('all'); setLimit(40); } : undefined}
-              />
-            );
-          })}
-        </HStack>
+        {isPhone ? (
+          <Grid columns={isVeryNarrow || isLargeText ? 1 : 2} gap={2}>
+            <Selector
+              label="Time range"
+              value={period}
+              onChange={(v) => { if (v) { setPeriod(v as Period); setLimit(40); } }}
+              options={PERIOD_OPTIONS}
+              presentation="adaptive"
+              width="100%"
+            />
+            <Selector
+              label="Payment mode"
+              value={modeFilter}
+              onChange={(v) => { if (v) { setModeFilter(v as ModeFilter); setLimit(40); } }}
+              options={MODE_FILTER_OPTIONS}
+              presentation="adaptive"
+              width="100%"
+            />
+          </Grid>
+        ) : (
+          <HStack gap={2} wrap="wrap" vAlign="center">
+            <Token size="sm" label="All time" color={period === 'all' ? 'blue' : 'default'} onClick={() => { setPeriod('all'); setLimit(40); }} />
+            <Token size="sm" label="This month" color={period === 'month' ? 'green' : 'default'} onClick={() => { setPeriod('month'); setLimit(40); }} />
+            <Token size="sm" label="Last 3 months" color={period === 'quarter' ? 'purple' : 'default'} onClick={() => { setPeriod('quarter'); setLimit(40); }} />
+            <Divider orientation="vertical" />
+            {(['UPI', 'IMPS', 'Bank transfer'] as const).map((m) => {
+              const active = modeFilter === m;
+              return (
+                <Token
+                  key={m}
+                  size="sm"
+                  label={m}
+                  color={active ? MODE_COLOR[m] : 'default'}
+                  onClick={() => { setModeFilter(active ? 'all' : m); setLimit(40); }}
+                  onRemove={active ? () => { setModeFilter('all'); setLimit(40); } : undefined}
+                />
+              );
+            })}
+          </HStack>
+        )}
       </VStack>
 
       {grouped.length ? (
@@ -378,6 +450,7 @@ export function LedgerRow({
   onSelect?: () => void;
 }) {
   const {byId} = derive(db);
+  const {isPhone} = useMobileLayout();
   const name = e.memberId ? byId.get(e.memberId)?.name ?? 'Member' : 'Welfare fund corpus';
   const c = e.caseId ? db.cases.find((x) => x.id === e.caseId) : undefined;
   const start = c
@@ -389,10 +462,11 @@ export function LedgerRow({
 
   return (
     <ListItem
+      align={isPhone ? 'start' : 'center'}
       label={<Text weight="semibold" textWrap="pretty">{titleText}</Text>}
       description={
         <HStack gap={1.5} vAlign="center" wrap="wrap">
-          <Text type="supporting" color="secondary" textWrap="nowrap">{when}</Text>
+          <Text type="supporting" color="secondary" textWrap={isPhone ? 'pretty' : 'nowrap'}>{when}</Text>
           <Token size="sm" color={MODE_COLOR[mode] ?? 'default'} label={mode} />
         </HStack>
       }
@@ -426,7 +500,7 @@ export function TransactionReceiptSheet({
   entry: LedgerEntry | null;
   onClose: () => void;
 }) {
-  const isPhone = useMediaQuery('(max-width: 767px)', false);
+  const {isPhone, isVeryNarrow} = useMobileLayout();
   const {byId} = derive(db);
 
   if (!entry) return null;
@@ -473,7 +547,7 @@ export function TransactionReceiptSheet({
       </Card>
 
       <Card padding={4}>
-        <MetadataList>
+        <MetadataList label={{position: isPhone ? 'top' : 'start'}}>
           <MetadataListItem label={isOut ? 'Paid to' : 'Paid by'}>
             {member ? `${member.name} · ${member.district}` : 'PRTU Welfare Fund'}
           </MetadataListItem>
@@ -523,18 +597,26 @@ export function TransactionReceiptSheet({
 
   if (isPhone) {
     return (
-      <BottomSheet isOpen onOpenChange={(o) => !o && onClose()} label="Transaction receipt" height="capped" padding={5}>
+      <BottomSheet isOpen onOpenChange={(o) => !o && onClose()} label="Transaction receipt" height="capped" padding={isVeryNarrow ? 4 : 5}>
         <VStack gap={4}>
           <HStack gap={2} vAlign="center">
             <StackItem size="fill">
               <Heading level={2}>Transaction receipt</Heading>
             </StackItem>
-            <IconButton label="Close receipt" variant="ghost" size="sm" icon={<Icon icon={XMarkIcon} />} onClick={onClose} />
+            <IconButton label="Close receipt" variant="ghost" size="md" icon={<Icon icon={XMarkIcon} />} onClick={onClose} />
           </HStack>
           <Divider isFullBleed />
           {receiptBody}
           <Divider isFullBleed />
-          {footerActions}
+          <VStack gap={2} hAlign="stretch">
+            <Button label="Done" variant="primary" size="lg" width="full" onClick={onClose} />
+            {kase && (
+              <Button label={`Open case #${kase.no}`} variant="secondary" size="lg" width="full" href={`#/cases/${kase.id}`} onClick={onClose} />
+            )}
+            {member && !kase && (
+              <Button label="View member" variant="secondary" size="lg" width="full" href={`#/members/${member.id}`} onClick={onClose} />
+            )}
+          </VStack>
         </VStack>
       </BottomSheet>
     );

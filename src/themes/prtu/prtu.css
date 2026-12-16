@@ -1729,7 +1729,7 @@
     box-shadow: none;
     color: var(--color-text-secondary);
     min-width: 0px;
-    min-height: 62px;
+    min-height: 54px;
     --_card-radius: 9999px;
     --_container-radius-top-left: 9999px;
     --_container-radius-top-right: 9999px;
@@ -1749,12 +1749,84 @@
     color: var(--color-background-card);
     box-shadow: 0 8px 18px -4px color-mix(in srgb, var(--color-text-primary) 42%, transparent);
     min-width: 0px;
-    min-height: 62px;
+    min-height: 54px;
     --_card-radius: 9999px;
     --_container-radius-top-left: 9999px;
     --_container-radius-top-right: 9999px;
     --_container-radius-bottom-right: 9999px;
     --_container-radius-bottom-left: 9999px;
+    --_container-radius-start-start: initial;
+    --_container-radius-start-end: initial;
+    --_container-radius-end-start: initial;
+    --_container-radius-end-end: initial;
+  }
+
+  .astryx-card[data-variant="month-tile-paid"] {
+    border-radius: var(--radius-element);
+    background-color: color-mix(in srgb, var(--color-success) 16%, var(--color-background-card));
+    border-width: 1px;
+    border-style: solid;
+    border-color: color-mix(in srgb, var(--color-success) 48%, transparent);
+    min-height: 52px;
+    --_card-radius: var(--radius-element);
+    --_container-radius-top-left: var(--radius-element);
+    --_container-radius-top-right: var(--radius-element);
+    --_container-radius-bottom-right: var(--radius-element);
+    --_container-radius-bottom-left: var(--radius-element);
+    --_container-radius-start-start: initial;
+    --_container-radius-start-end: initial;
+    --_container-radius-end-start: initial;
+    --_container-radius-end-end: initial;
+  }
+
+  .astryx-card[data-variant="month-tile-due"] {
+    border-radius: var(--radius-element);
+    background-color: color-mix(in srgb, var(--color-warning) 18%, var(--color-background-card));
+    border-width: 1.5px;
+    border-style: solid;
+    border-color: var(--color-warning);
+    min-height: 52px;
+    --_card-radius: var(--radius-element);
+    --_container-radius-top-left: var(--radius-element);
+    --_container-radius-top-right: var(--radius-element);
+    --_container-radius-bottom-right: var(--radius-element);
+    --_container-radius-bottom-left: var(--radius-element);
+    --_container-radius-start-start: initial;
+    --_container-radius-start-end: initial;
+    --_container-radius-end-start: initial;
+    --_container-radius-end-end: initial;
+  }
+
+  .astryx-card[data-variant="month-tile-missed"] {
+    border-radius: var(--radius-element);
+    background-color: color-mix(in srgb, var(--color-error) 16%, var(--color-background-card));
+    border-width: 1.5px;
+    border-style: solid;
+    border-color: var(--color-error);
+    min-height: 52px;
+    --_card-radius: var(--radius-element);
+    --_container-radius-top-left: var(--radius-element);
+    --_container-radius-top-right: var(--radius-element);
+    --_container-radius-bottom-right: var(--radius-element);
+    --_container-radius-bottom-left: var(--radius-element);
+    --_container-radius-start-start: initial;
+    --_container-radius-start-end: initial;
+    --_container-radius-end-start: initial;
+    --_container-radius-end-end: initial;
+  }
+
+  .astryx-card[data-variant="month-tile-empty"] {
+    border-radius: var(--radius-element);
+    background-color: var(--color-background-muted);
+    border-width: 1px;
+    border-style: solid;
+    border-color: var(--color-border);
+    min-height: 52px;
+    --_card-radius: var(--radius-element);
+    --_container-radius-top-left: var(--radius-element);
+    --_container-radius-top-right: var(--radius-element);
+    --_container-radius-bottom-right: var(--radius-element);
+    --_container-radius-bottom-left: var(--radius-element);
     --_container-radius-start-start: initial;
     --_container-radius-start-end: initial;
     --_container-radius-end-start: initial;
@@ -1971,6 +2043,80 @@
   }
   }
 }
+
+@media (width < 768px) {
+  @scope ([data-astryx-theme="prtu"]) to ([data-astryx-theme]) {
+    :scope:where([data-astryx-theme]) {
+    --_scaled-font-size-xs: min(calc(0.75rem * var(--_dynamic-type-caption1, 1)), var(--_scaled-font-size-sm));
+    --font-size-xs: var(--_scaled-font-size-xs);
+    --_scaled-font-size-sm: min(calc(0.875rem * var(--_dynamic-type-footnote, 1)), var(--_scaled-font-size-base));
+    --font-size-sm: var(--_scaled-font-size-sm);
+    --_scaled-font-size-base: min(calc(1rem * var(--_dynamic-type-body, 1)), var(--_scaled-font-size-lg));
+    --font-size-base: var(--_scaled-font-size-base);
+    --_scaled-font-size-lg: min(calc(1.125rem * var(--_dynamic-type-title3, 1)), var(--_scaled-font-size-xl));
+    --font-size-lg: var(--_scaled-font-size-lg);
+    --_scaled-font-size-xl: min(calc(1.25rem * var(--_dynamic-type-title2, 1)), var(--_scaled-font-size-2xl));
+    --font-size-xl: var(--_scaled-font-size-xl);
+    --_scaled-font-size-2xl: min(calc(1.5rem * var(--_dynamic-type-title1, 1)), var(--_scaled-font-size-3xl));
+    --font-size-2xl: var(--_scaled-font-size-2xl);
+    --_scaled-font-size-3xl: min(calc(1.5rem * var(--_dynamic-type-title1, 1)), var(--_scaled-font-size-4xl));
+    --font-size-3xl: var(--_scaled-font-size-3xl);
+    --_scaled-font-size-4xl: min(calc(1.75rem * var(--_dynamic-type-large-title, 1)), var(--_scaled-font-size-5xl));
+    --font-size-4xl: var(--_scaled-font-size-4xl);
+    --_scaled-font-size-5xl: calc(2rem * var(--_dynamic-type-large-title, 1));
+    --font-size-5xl: var(--_scaled-font-size-5xl);
+    --text-body-leading: 1.55;
+    --text-supporting-leading: 1.5;
+    --text-label-leading: 1.45;
+    --text-heading-1-leading: 1.25;
+    --text-heading-2-leading: 1.3;
+    --text-heading-3-leading: 1.35;
+    --size-element-sm: 2.375rem;
+    --size-element-md: 2.75rem;
+    --size-element-lg: 3.125rem;
+  }
+
+    .astryx-app-shell {
+    background-attachment: scroll;
+  }
+
+    .astryx-center {
+    background-attachment: scroll;
+  }
+  }
+}
+
+@media (width < 400px) {
+  @scope ([data-astryx-theme="prtu"]) to ([data-astryx-theme]) {
+    :scope:where([data-astryx-theme]) {
+    --_scaled-font-size-2xl: min(calc(1.375rem * var(--_dynamic-type-title1, 1)), max(var(--_scaled-font-size-3xl, 1.375rem), 1.375rem));
+    --font-size-2xl: var(--_scaled-font-size-2xl);
+    --_scaled-font-size-3xl: min(calc(1.3125rem * var(--_dynamic-type-title1, 1)), var(--_scaled-font-size-4xl));
+    --font-size-3xl: var(--_scaled-font-size-3xl);
+    --_scaled-font-size-4xl: min(calc(1.5625rem * var(--_dynamic-type-large-title, 1)), max(var(--_scaled-font-size-5xl, 1.5625rem), 1.5625rem));
+    --font-size-4xl: var(--_scaled-font-size-4xl);
+  }
+  }
+}
+
+@media (pointer: coarse) {
+  @scope ([data-astryx-theme="prtu"]) to ([data-astryx-theme]) {
+    :scope:where([data-astryx-theme]) {
+    --size-element-sm: 2.5rem;
+    --size-element-md: 2.75rem;
+    --size-element-lg: 3.125rem;
+  }
+  }
+}
+
+@media (prefers-contrast: more) {
+  @scope ([data-astryx-theme="prtu"]) to ([data-astryx-theme]) {
+    :scope:where([data-astryx-theme]) {
+    --color-border: light-dark(#64748b, #94a3b8);
+    --color-border-emphasized: light-dark(#334155, #cbd5e1);
+  }
+  }
+}
 }
 
 @layer astryx-theme {
@@ -2122,6 +2268,32 @@
     --color-text-primary: var(--color-on-light);
     --color-icon-primary: var(--color-on-light);
     --color-accent: var(--color-on-light);
+  }
+  }
+}
+
+@media (prefers-contrast: more) {
+  @scope ([data-astryx-theme="prtu"]) to ([data-astryx-theme]) {
+    [data-astryx-media="dark"] {
+    --color-border: light-dark(#64748b, #94a3b8);
+    --color-border-emphasized: light-dark(#334155, #cbd5e1);
+  }
+
+    [data-astryx-media="light"] {
+    --color-border: light-dark(#64748b, #94a3b8);
+    --color-border-emphasized: light-dark(#334155, #cbd5e1);
+  }
+
+    :where(:scope[data-theme="dark"]) [data-astryx-media-dark-page="light"], :where(:scope:not([data-theme="light"], [data-theme="dark"]):not(:is([data-theme="light"], [data-theme="dark"]) *):where(html[data-astryx-scheme="dark"] *)) [data-astryx-media-dark-page="light"] {
+    --color-border: light-dark(#64748b, #94a3b8);
+    --color-border-emphasized: light-dark(#334155, #cbd5e1);
+  }
+
+    @media (prefers-color-scheme: dark) {
+  :where(:scope:not([data-theme="light"], [data-theme="dark"]):not(:is([data-theme="light"], [data-theme="dark"]) *):where(html:not([data-astryx-scheme]) *)) [data-astryx-media-dark-page="light"], :where(:is([data-theme="light"], [data-theme="dark"]) :scope:not([data-theme="light"], [data-theme="dark"])) [data-astryx-media-dark-page="light"] {
+    --color-border: light-dark(#64748b, #94a3b8);
+    --color-border-emphasized: light-dark(#334155, #cbd5e1);
+  }
   }
   }
 }

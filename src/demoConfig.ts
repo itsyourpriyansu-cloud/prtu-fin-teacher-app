@@ -27,7 +27,7 @@ export const DEMO_ACCOUNTS: readonly DemoAccountSpec[] = [
     district: 'Hyderabad',
     school: 'ZPHS Malakpet',
     tenure: 34,
-    hint: 'Fund settings, add members, set roles & simulate votes',
+    hint: 'Poll results, fund settings, add members & roles',
   },
   {
     id: 'm2',

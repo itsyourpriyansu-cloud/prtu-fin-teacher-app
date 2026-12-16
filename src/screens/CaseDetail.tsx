@@ -25,10 +25,10 @@ import {Token, type TokenColor} from '@astryxdesign/core/Token';
 import {
   BanknotesIcon, CameraIcon, CheckBadgeIcon, CheckIcon, ClockIcon, DocumentMagnifyingGlassIcon, DocumentPlusIcon, HandThumbDownIcon, HandThumbUpIcon, LockClosedIcon, ShareIcon, SparklesIcon, UserIcon, XCircleIcon, XMarkIcon,
 } from '@heroicons/react/24/outline';
-import {CATEGORY_LABEL, getSettings, inr, lastPoll, MANAGEMENT, OFFICE, ROLE_LABEL, tally} from '../domain';
+import {canViewPollResults, CATEGORY_LABEL, formatHistoryText, getSettings, inr, lastPoll, MANAGEMENT, OFFICE, ROLE_LABEL, tally} from '../domain';
 import {formatPhone} from '../demoConfig';
 import {act, derive, toast} from '../store';
-import {ActionSheet, ago, asFiles, BackLink, CATEGORY_PHOTO, CaseBadge, caseCardVariant, CategoryToken, date, DocGallery, MemberAvatar, MetricTile, PhotoBanner, RoleToken, toDocs} from '../ui';
+import {ActionSheet, ago, asFiles, BackLink, CATEGORY_PHOTO, CaseBadge, caseCardVariant, CategoryToken, date, DocGallery, MemberAvatar, MetricTile, PhotoBanner, RoleToken, toDocs, useMobileLayout} from '../ui';
 import type {Case, DB, Member, Poll, Vote} from '../types';
 
 const VOTE_LABEL: Record<Vote, string> = {yes: 'Yes', no: 'No', na: 'N/A'};
@@ -60,6 +60,7 @@ function historyEventMeta(text: string): {
   if (/disbursed/i.test(text)) return {tag: 'Disbursed', color: 'teal', icon: BanknotesIcon};
   if (/not passed/i.test(text)) return {tag: 'Poll ended', color: 'orange', icon: ClockIcon};
   if (/passed/i.test(text)) return {tag: 'Poll passed', color: 'green', icon: CheckBadgeIcon};
+  if (/poll round \d+ closed/i.test(text)) return {tag: 'Poll closed', color: 'blue', icon: ClockIcon};
   if (/rejected|closed — no evidence/i.test(text)) return {tag: 'Closed', color: 'red', icon: XCircleIcon};
   if (/approved/i.test(text)) return {tag: 'Approved', color: 'green', icon: CheckIcon};
   if (/evidence requested/i.test(text)) return {tag: 'Evidence requested', color: 'yellow', icon: DocumentMagnifyingGlassIcon};
@@ -72,6 +73,7 @@ const fieldStatus = (message?: string) => (message ? {type: 'error' as const, me
 
 export function CaseDetail({db, me, id}: {db: DB; me: Member; id: string}) {
   const {byId, status, balance} = derive(db);
+  const {isPhone, isVeryNarrow, isLargeText} = useMobileLayout();
   const cfg = getSettings(db);
   const c = db.cases.find((x) => x.id === id);
   const [sheet, setSheet] = useState<SheetKind | null>(null);
@@ -92,6 +94,7 @@ export function CaseDetail({db, me, id}: {db: DB; me: Member; id: string}) {
   }
 
   const applicant = byId.get(c.memberId);
+  const showPollResults = canViewPollResults(me.role);
   const own = c.memberId === me.id;
   const office = OFFICE.includes(me.role) && !own;
   const mgmt = MANAGEMENT.includes(me.role) && !own;
@@ -126,32 +129,46 @@ export function CaseDetail({db, me, id}: {db: DB; me: Member; id: string}) {
     switch (c.status) {
       case 'submitted':
         return office && (
-          <HStack gap={2} wrap="wrap">
-            <Button label="Approve for poll" variant="primary" icon={icon(CheckIcon)} onClick={() => open('approve')} />
-            <Button label="Reject" variant="secondary" icon={icon(XMarkIcon)} onClick={() => open('reject')} />
-          </HStack>
+          isPhone ? (
+            <VStack gap={2} hAlign="stretch">
+              <Button label="Approve for poll" variant="primary" size="lg" width="full" icon={icon(CheckIcon)} onClick={() => open('approve')} />
+              <Button label="Reject" variant="secondary" size="lg" width="full" icon={icon(XMarkIcon)} onClick={() => open('reject')} />
+            </VStack>
+          ) : (
+            <HStack gap={2} wrap="wrap">
+              <Button label="Approve for poll" variant="primary" icon={icon(CheckIcon)} onClick={() => open('approve')} />
+              <Button label="Reject" variant="secondary" icon={icon(XMarkIcon)} onClick={() => open('reject')} />
+            </HStack>
+          )
         );
       case 'polling':
         return <VotePanel c={c} me={me} active={status.get(me.id)!.active} activeAfter={cfg.activeAfter} onClose={() => open('close')} />;
       case 'review':
         return mgmt && (
-          <HStack gap={2} wrap="wrap">
-            <Button label="Ask for evidence" variant="primary" icon={icon(DocumentMagnifyingGlassIcon)} onClick={() => open('askEvidence')} />
-            <Button label="Close — no evidence" variant="secondary" onClick={() => open('noEvidence')} />
-          </HStack>
+          isPhone ? (
+            <VStack gap={2} hAlign="stretch">
+              <Button label="Ask for evidence" variant="primary" size="lg" width="full" icon={icon(DocumentMagnifyingGlassIcon)} onClick={() => open('askEvidence')} />
+              <Button label="Close — no evidence" variant="secondary" size="lg" width="full" onClick={() => open('noEvidence')} />
+            </VStack>
+          ) : (
+            <HStack gap={2} wrap="wrap">
+              <Button label="Ask for evidence" variant="primary" icon={icon(DocumentMagnifyingGlassIcon)} onClick={() => open('askEvidence')} />
+              <Button label="Close — no evidence" variant="secondary" onClick={() => open('noEvidence')} />
+            </HStack>
+          )
         );
       case 'evidence':
-        return own && <Button label="Upload supporting evidence" variant="primary" onClick={() => open('evidence')} />;
+        return own && <Button label="Upload supporting evidence" variant="primary" size={isPhone ? 'lg' : 'md'} width={isPhone ? 'full' : undefined} onClick={() => open('evidence')} />;
       case 'sanction': {
         const signed = c.sanction[me.role as 'president' | 'secretary'];
         return office && (signed
           ? <Text color="secondary">You approved this disbursement. Waiting for the {me.role === 'president' ? 'Secretary' : 'President'}.</Text>
-          : <Button label="Approve disbursement" variant="primary" icon={icon(CheckIcon)} onClick={() => open('sanction')} />);
+          : <Button label="Approve disbursement" variant="primary" size={isPhone ? 'lg' : 'md'} width={isPhone ? 'full' : undefined} icon={icon(CheckIcon)} onClick={() => open('sanction')} />);
       }
       case 'disbursement':
-        return me.role === 'treasurer' && !own && <Button label={`Disburse ${inr(c.amount)}`} variant="primary" icon={icon(BanknotesIcon)} onClick={() => open('disburse')} />;
+        return me.role === 'treasurer' && !own && <Button label={`Disburse ${inr(c.amount)}`} variant="primary" size={isPhone ? 'lg' : 'md'} width={isPhone ? 'full' : undefined} icon={icon(BanknotesIcon)} onClick={() => open('disburse')} />;
       case 'handover':
-        return me.role === 'committee' && !own && <Button label="Hand over & capture moments" variant="primary" icon={icon(CameraIcon)} onClick={() => open('handover')} />;
+        return me.role === 'committee' && !own && <Button label="Hand over & capture moments" variant="primary" size={isPhone ? 'lg' : 'md'} width={isPhone ? 'full' : undefined} icon={icon(CameraIcon)} onClick={() => open('handover')} />;
     }
   })();
 
@@ -167,70 +184,119 @@ export function CaseDetail({db, me, id}: {db: DB; me: Member; id: string}) {
   };
 
   return (
-    <VStack gap={6}>
+    <VStack gap={isPhone ? 5 : 6}>
       <HStack gap={2} vAlign="center" hAlign="between">
         <BackLink href="#/cases" label="Cases" />
         <Button label="Share" variant="ghost" size="sm" icon={<Icon icon={ShareIcon} />} onClick={copyShareLink} />
       </HStack>
 
-      <PhotoBanner id={CATEGORY_PHOTO[c.category]} ratio={16 / 9} alt={CATEGORY_LABEL[c.category]} isPriority>
+      <PhotoBanner id={CATEGORY_PHOTO[c.category]} ratio={isPhone && (isVeryNarrow || isLargeText) ? 4 / 3 : 16 / 9} alt={CATEGORY_LABEL[c.category]} isPriority>
         <VStack gap={1}>
           <Text type="supporting" color="inherit">#{c.no} · {CATEGORY_LABEL[c.category]} · {date(c.createdAt)}</Text>
           <Heading level={1} color="inherit" textWrap="balance">{c.title}</Heading>
         </VStack>
       </PhotoBanner>
 
-      <Card padding={5} elevation="med">
+      <Card padding={isPhone ? 4 : 5} elevation="med">
         <VStack gap={4}>
-          <HStack gap={3} vAlign="start" wrap="wrap">
-            <StackItem size="fill">
-              <VStack gap={1}>
+          {isPhone ? (
+            <VStack gap={2}>
+              <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
                 <Text type="supporting" color="secondary">Requested welfare support</Text>
-                <HStack gap={2} vAlign="center" wrap="wrap">
-                  <Text type="display-2" weight="semibold" hasTabularNumbers textWrap="nowrap">{inr(c.amount)}</Text>
-                  <CaseBadge c={c} />
-                  <CategoryToken category={c.category} />
-                </HStack>
-              </VStack>
-            </StackItem>
-            <VStack gap={0.5} hAlign="end">
-              <Text type="supporting" color="secondary" hasTabularNumbers>Case #{c.no}</Text>
-              <Text type="supporting" color="secondary">Raised {date(c.createdAt)}</Text>
+                <Text type="supporting" color="secondary" hasTabularNumbers>Case #{c.no} · {date(c.createdAt)}</Text>
+              </HStack>
+              <Text type="display-2" weight="semibold" hasTabularNumbers textWrap="nowrap">{inr(c.amount)}</Text>
+              <HStack gap={2} vAlign="center" wrap="wrap">
+                <CaseBadge c={c} />
+                <CategoryToken category={c.category} />
+              </HStack>
             </VStack>
-          </HStack>
+          ) : (
+            <HStack gap={3} vAlign="start" wrap="wrap">
+              <StackItem size="fill">
+                <VStack gap={1}>
+                  <Text type="supporting" color="secondary">Requested welfare support</Text>
+                  <HStack gap={2} vAlign="center" wrap="wrap">
+                    <Text type="display-2" weight="semibold" hasTabularNumbers textWrap="nowrap">{inr(c.amount)}</Text>
+                    <CaseBadge c={c} />
+                    <CategoryToken category={c.category} />
+                  </HStack>
+                </VStack>
+              </StackItem>
+              <VStack gap={0.5} hAlign="end">
+                <Text type="supporting" color="secondary" hasTabularNumbers>Case #{c.no}</Text>
+                <Text type="supporting" color="secondary">Raised {date(c.createdAt)}</Text>
+              </VStack>
+            </HStack>
+          )}
 
           <Divider />
 
-          <HStack gap={3} vAlign="center" wrap="wrap">
-            {applicant && <MemberAvatar id={applicant.id} name={applicant.name} size="lg" href={`#/members/${applicant.id}`} />}
-            <StackItem size="fill">
-              <VStack gap={0.5}>
-                <HStack gap={2} vAlign="center" wrap="wrap">
-                  {applicant ? (
-                    <Link href={`#/members/${applicant.id}`} color="primary">
-                      <Text weight="semibold" color="inherit">{applicant.name}</Text>
-                    </Link>
-                  ) : (
-                    <Text weight="semibold">Member</Text>
-                  )}
-                  {applicant && applicant.role !== 'member' && <RoleToken role={applicant.role} />}
-                </HStack>
-                <Text type="supporting" color="secondary">
-                  {applicant?.school} · {applicant?.district}
-                  {applicant && (mgmt || own) ? ` · ${formatPhone(applicant.phone)}` : ''}
-                </Text>
-              </VStack>
-            </StackItem>
-            <Card variant="muted" padding={3}>
-              <HStack gap={2} vAlign="center">
-                <Icon icon={UserIcon} size="sm" color="secondary" />
-                <VStack gap={0}>
-                  <Text size="sm" weight="medium">{c.beneficiary}</Text>
-                  <Text type="supporting" color="secondary">Beneficiary · {c.relation}</Text>
-                </VStack>
+          {isPhone ? (
+            <VStack gap={3}>
+              <HStack gap={3} vAlign="center">
+                {applicant && <MemberAvatar id={applicant.id} name={applicant.name} size="md" href={`#/members/${applicant.id}`} />}
+                <StackItem size="fill">
+                  <VStack gap={0.5}>
+                    <HStack gap={2} vAlign="center" wrap="wrap">
+                      {applicant ? (
+                        <Link href={`#/members/${applicant.id}`} color="primary">
+                          <Text weight="semibold" color="inherit">{applicant.name}</Text>
+                        </Link>
+                      ) : (
+                        <Text weight="semibold">Member</Text>
+                      )}
+                      {applicant && applicant.role !== 'member' && <RoleToken role={applicant.role} />}
+                    </HStack>
+                    <Text type="supporting" color="secondary" textWrap="pretty">
+                      {applicant?.school} · {applicant?.district}
+                      {applicant && (mgmt || own) ? ` · ${formatPhone(applicant.phone)}` : ''}
+                    </Text>
+                  </VStack>
+                </StackItem>
               </HStack>
-            </Card>
-          </HStack>
+              <Card variant="muted" padding={3} width="100%">
+                <HStack gap={2} vAlign="center">
+                  <Icon icon={UserIcon} size="sm" color="secondary" />
+                  <VStack gap={0}>
+                    <Text weight="semibold">{c.beneficiary}</Text>
+                    <Text type="supporting" color="secondary">Beneficiary · {c.relation}</Text>
+                  </VStack>
+                </HStack>
+              </Card>
+            </VStack>
+          ) : (
+            <HStack gap={3} vAlign="center" wrap="wrap">
+              {applicant && <MemberAvatar id={applicant.id} name={applicant.name} size="lg" href={`#/members/${applicant.id}`} />}
+              <StackItem size="fill">
+                <VStack gap={0.5}>
+                  <HStack gap={2} vAlign="center" wrap="wrap">
+                    {applicant ? (
+                      <Link href={`#/members/${applicant.id}`} color="primary">
+                        <Text weight="semibold" color="inherit">{applicant.name}</Text>
+                      </Link>
+                    ) : (
+                      <Text weight="semibold">Member</Text>
+                    )}
+                    {applicant && applicant.role !== 'member' && <RoleToken role={applicant.role} />}
+                  </HStack>
+                  <Text type="supporting" color="secondary">
+                    {applicant?.school} · {applicant?.district}
+                    {applicant && (mgmt || own) ? ` · ${formatPhone(applicant.phone)}` : ''}
+                  </Text>
+                </VStack>
+              </StackItem>
+              <Card variant="muted" padding={3}>
+                <HStack gap={2} vAlign="center">
+                  <Icon icon={UserIcon} size="sm" color="secondary" />
+                  <VStack gap={0}>
+                    <Text size="sm" weight="medium">{c.beneficiary}</Text>
+                    <Text type="supporting" color="secondary">Beneficiary · {c.relation}</Text>
+                  </VStack>
+                </HStack>
+              </Card>
+            </HStack>
+          )}
 
           <Divider />
 
@@ -257,7 +323,7 @@ export function CaseDetail({db, me, id}: {db: DB; me: Member; id: string}) {
         </VStack>
       </Card>
 
-      <Card variant={action || c.status === 'closed' ? caseCardVariant(c) : 'default'} padding={5} elevation={action ? 'med' : 'low'}>
+      <Card variant={action || c.status === 'closed' ? caseCardVariant(c) : 'default'} padding={isPhone ? 4 : 5} elevation={action ? 'med' : 'low'}>
         <VStack gap={3}>
           <Heading level={2}>{c.status === 'closed' ? 'Outcome' : action ? 'Your action' : 'Status'}</Heading>
           {evidencePrompt && (
@@ -302,9 +368,17 @@ export function CaseDetail({db, me, id}: {db: DB; me: Member; id: string}) {
         </VStack>
       </Card>
 
-      {c.polls.length > 0 && (
+      {c.polls.length > 0 && showPollResults && (
         <VStack gap={3}>
-          <Heading level={2}>Poll{c.polls.length > 1 ? ` · round ${c.polls.length}` : ''}</Heading>
+          <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
+            <Heading level={2}>Poll results{c.polls.length > 1 ? ` · round ${c.polls.length}` : ''}</Heading>
+            <Token
+              size="sm"
+              color="purple"
+              icon={<Icon icon={LockClosedIcon} size="xsm" color="inherit" />}
+              label="Admin only"
+            />
+          </HStack>
           <PollResult p={lastPoll(c)!} eligible={[...status.values()].filter((s) => s.active).length - (status.get(c.memberId)?.active ? 1 : 0)} />
           {c.polls.slice(0, -1).map((p) => (
             <Text key={p.round} type="supporting" color="secondary">
@@ -314,7 +388,7 @@ export function CaseDetail({db, me, id}: {db: DB; me: Member; id: string}) {
         </VStack>
       )}
 
-      <Card padding={5} elevation="low">
+      <Card padding={isPhone ? 4 : 5} elevation="low">
         <VStack gap={4}>
           <VStack gap={2}>
             <Heading level={2}>About this request</Heading>
@@ -358,8 +432,8 @@ export function CaseDetail({db, me, id}: {db: DB; me: Member; id: string}) {
       {(c.payout || c.handover) && (
         <VStack gap={3}>
           <Heading level={2}>Disbursement</Heading>
-          <Card padding={5} elevation="low">
-            <MetadataList>
+          <Card padding={isPhone ? 4 : 5} elevation="low">
+            <MetadataList label={{position: isPhone ? 'top' : 'start'}}>
               {c.payout && <MetadataListItem label="Paid via">{c.payout.mode}</MetadataListItem>}
               {c.payout && <MetadataListItem label="Reference">{c.payout.ref}</MetadataListItem>}
               {c.payout && <MetadataListItem label="Released by">{byId.get(c.payout.by)?.name} · {date(c.payout.at)}</MetadataListItem>}
@@ -375,16 +449,18 @@ export function CaseDetail({db, me, id}: {db: DB; me: Member; id: string}) {
           <Heading level={2}>Case history</Heading>
           <Badge label={String(c.history.length)} variant="neutral" />
         </HStack>
-        <Card padding={2} elevation="low">
+        <Card padding={isPhone ? 0 : 2} elevation="low">
           <List hasDividers density="spacious">
             {[...c.history].reverse().map((h, i) => {
               const actor = h.by === 'system' ? undefined : byId.get(h.by);
-              const meta = historyEventMeta(h.text);
+              const displayText = formatHistoryText(h.text, me.role);
+              const meta = historyEventMeta(displayText);
               const actorName = h.by === 'system' ? 'Automatic system' : actor?.name ?? 'PRTU Member';
               const actorRole = actor ? ROLE_LABEL[actor.role] : 'System';
               return (
                 <ListItem
                   key={`${h.at}-${i}`}
+                  align={isPhone ? 'start' : 'center'}
                   startContent={
                     actor ? (
                       <MemberAvatar id={actor.id} name={actor.name} size="md" tooltip={false} />
@@ -405,16 +481,23 @@ export function CaseDetail({db, me, id}: {db: DB; me: Member; id: string}) {
                           icon={<Icon icon={meta.icon} size="xsm" color="inherit" />}
                           label={meta.tag}
                         />
-                        <Text type="supporting" color="secondary">{actorName} · {actorRole}</Text>
+                        <Text type="supporting" color="secondary" textWrap="pretty">{actorName} · {actorRole}</Text>
                       </HStack>
-                      <Text weight="medium" textWrap="pretty">{h.text}</Text>
+                      <Text weight="medium" textWrap="pretty">{displayText}</Text>
+                      {isPhone && (
+                        <Text type="supporting" color="secondary">
+                          {date(h.at)} · {ago(h.at)}
+                        </Text>
+                      )}
                     </VStack>
                   }
                   endContent={
-                    <VStack gap={0.5} hAlign="end">
-                      <Text type="supporting" color="secondary" textWrap="nowrap">{date(h.at)}</Text>
-                      <Text type="supporting" color="secondary" textWrap="nowrap">{ago(h.at)}</Text>
-                    </VStack>
+                    isPhone ? undefined : (
+                      <VStack gap={0.5} hAlign="end">
+                        <Text type="supporting" color="secondary" textWrap="nowrap">{date(h.at)}</Text>
+                        <Text type="supporting" color="secondary" textWrap="nowrap">{ago(h.at)}</Text>
+                      </VStack>
+                    )
                   }
                 />
               );
@@ -606,19 +689,26 @@ function VotePanel({c, me, active, activeAfter, onClose}: {c: Case; me: Member; 
       ) : !active ? (
         <Banner status="info" title="Only active members can vote" description={`Members become active after ${activeAfter} continuous month${activeAfter === 1 ? '' : 's'} paid.`} endContent={<Link href="#/me">Your membership</Link>} />
       ) : ended ? (
-        <Text color="secondary">Voting has ended; results are being counted.</Text>
+        <Text color="secondary">Voting has ended. Results are visible to Admin only.</Text>
       ) : (
         <>
-          <Text textWrap="pretty">
-            {mine ? `Your vote: ${VOTE_LABEL[mine]}. You can change it until the poll closes.` : 'Should the fund support this request?'}
-          </Text>
+          <VStack gap={1}>
+            <Text textWrap="pretty">
+              {mine
+                ? `Your vote: ${VOTE_LABEL[mine]}. You can change it until voting ends ${ago(p.endsAt)}.`
+                : `Review the request details and documents below, then vote before voting ends ${ago(p.endsAt)}.`}
+            </Text>
+            <Text type="supporting" color="secondary">
+              Secret ballot — voting results and tallies are visible to Admin only so every member decides independently.
+            </Text>
+          </VStack>
           <Grid columns={{minWidth: 96, max: 3}} gap={2}>
             {(['yes', 'no', 'na'] as const).map((v) => (
               <Button
                 key={v}
                 label={VOTE_LABEL[v]}
                 size="lg"
-                variant={mine === v ? 'primary' : 'secondary'}
+                variant={mine === v ? (v === 'no' ? 'destructive' : 'primary') : 'secondary'}
                 icon={v === 'na' ? undefined : <Icon icon={v === 'yes' ? HandThumbUpIcon : HandThumbDownIcon} />}
                 aria-pressed={mine === v}
                 onClick={() =>
@@ -648,6 +738,7 @@ function VotePanel({c, me, active, activeAfter, onClose}: {c: Case; me: Member; 
 }
 
 function PollResult({p, eligible}: {p: Poll; eligible: number}) {
+  const {isPhone, isVeryNarrow, isLargeText} = useMobileLayout();
   const t = p.result ?? tally(p);
   const counted = t.yes + t.no;
   const yes = counted ? Math.round((t.yes / counted) * 100) : 0;
@@ -661,7 +752,7 @@ function PollResult({p, eligible}: {p: Poll; eligible: number}) {
     : 'Currently below 50% pass line';
 
   return (
-    <Card padding={5}>
+    <Card padding={isPhone ? 4 : 5}>
       <VStack gap={4}>
         <HStack gap={2} vAlign="center">
           <StackItem size="fill">
@@ -680,7 +771,7 @@ function PollResult({p, eligible}: {p: Poll; eligible: number}) {
           variant={barVariant}
           marks={[{value: 50, label: 'Pass line'}]}
         />
-        <Grid columns={{minWidth: 110, max: 4}} gap={3}>
+        <Grid columns={isPhone ? (isVeryNarrow || isLargeText ? 1 : 2) : {minWidth: 110, max: 4}} gap={3}>
           <MetricTile label="Yes" value={`${t.yes} (${yes}%)`} variant="green" />
           <MetricTile label="No" value={`${t.no} (${counted ? 100 - yes : 0}%)`} variant="red" />
           <MetricTile label="N/A" value={t.na} variant="gray" />

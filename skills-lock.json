@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "swiftui-ui-patterns": {
+      "commit": "05ba982bfeb0d77d3c97d4542b0ee15034d05f84",
+      "computedHash": "e23fe9ebf7353b70408a9582c90b7bb2eb8ccdf1ed53e704aff00af45add9986",
+      "skillPath": "swiftui-ui-patterns/SKILL.md",
+      "source": "Dimillian/Skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

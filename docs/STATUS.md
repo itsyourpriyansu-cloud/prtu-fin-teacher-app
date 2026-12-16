@@ -32,7 +32,7 @@
 | Double-payment & pre-joining month protection | `src/domain.ts` (`pay`) | Yes | **Complete** |
 | Active-member gate, 1 open case cap, ₹1k–₹1L & fund-balance cap | `src/domain.ts` (`createCase`) | Yes | **Complete** |
 | Case Master approval / rejection (President or Secretary, `notOwn`) | `src/domain.ts` (`approve`, `reject`) | Yes | **Complete** |
-| 3-day poll, Yes/No/N/A voting, >50% Yes of Yes+No formula, auto-expiry | `src/domain.ts`, `src/store.ts` | Yes | **Complete** |
+| 3-day poll, Yes/No/N/A voting, >50% Yes of Yes+No formula, auto-expiry, Admin-only result visibility | `src/domain.ts`, `src/store.ts` | Yes | **Complete** |
 | Failed poll → Management review → Evidence request → Re-poll round | `src/domain.ts` | Yes | **Complete** |
 | Dual co-sanction (BOTH President and Secretary required) | `src/domain.ts` (`sanction`) | Yes | **Complete** |
 | Treasurer disbursement + reference + immutable Ledger debit | `src/domain.ts` (`disburse`) | Yes | **Complete** |

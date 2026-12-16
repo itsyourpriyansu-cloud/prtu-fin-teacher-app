@@ -53,6 +53,7 @@ flowchart LR
 | Raise a welfare case (if Active & no open case) | Yes | Yes | Yes | Yes | Yes | Yes |
 | Case Master: Approve for poll / Reject | — | — | — | Yes | Yes | — |
 | Cast / change vote during open poll (if Active) | Yes | Yes | Yes | Yes | Yes | Yes |
+| View live & final poll results / vote tallies | — | — | — | — | — | Yes |
 | Close poll early | — | — | — | Yes | Yes | — |
 | Simulate member votes (demo utility) | — | — | — | — | — | Yes |
 | Review failed poll (Ask evidence / Close no evidence) | — | Yes | — | Yes | Yes | — |
@@ -119,6 +120,7 @@ stateDiagram-v2
 **Poll & Tally Rules:**
 - Eligible voters: All **Active** members except the case applicant.
 - Choices: `Yes`, `No`, `N/A` (voters can change their vote until the poll closes).
+- **Admin-Only Result Visibility:** Live percentages, vote counts, turnout, and final poll tallies are visible **only to the Admin** (`canViewPollResults(role)`). General members and office bearers vote independently based on case details and documents without seeing running counts or closed-poll tallies (redacted from `Home`, `CaseDetail`, `Case history`, and applicant notifications).
 - Passing condition: `yes > no` (strictly > 50% of `Yes + No`; `N/A` votes count toward turnout only; 0 counted votes does not pass).
 - Auto-closure: Checked on app load and every 30 seconds (`expirePolls` under `system` actor).
 
