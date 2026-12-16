@@ -24,7 +24,7 @@ import {
 import {DEMO_OTP, formatPhone, normalizePhone} from '../demoConfig';
 import {getSettings, inr} from '../domain';
 import {derive, setThemeMode, signIn, toast} from '../store';
-import {LogoMark, MemberAvatar, RoleToken, useMobileLayout} from '../ui';
+import {LogoMark, MemberAvatar, PhotoBanner, PHOTOS, RoleToken, useMobileLayout} from '../ui';
 import {ActiveTag} from './Members';
 import type {DB, Member, Role} from '../types';
 
@@ -116,7 +116,10 @@ export function Login({db}: {db: DB}) {
     <Center axis="horizontal" padding={isVeryNarrow ? 3 : isPhone ? 4 : 5} minHeight="100dvh">
       <VStack gap={isPhone ? 5 : 6} maxWidth={480} width="100%">
         <HStack gap={2} vAlign="center" hAlign="between">
-          <LogoMark size={36} />
+          <HStack gap={2} vAlign="center">
+            <LogoMark size={28} />
+            <Text weight="semibold">PRTU Welfare</Text>
+          </HStack>
           <IconButton
             label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
             tooltip={isDark ? 'Light mode' : 'Dark mode'}
@@ -127,12 +130,22 @@ export function Login({db}: {db: DB}) {
           />
         </HStack>
 
-        <VStack gap={1.5}>
-          <Heading level={1} type={isPhone ? 'display-3' : 'display-2'} textWrap="balance">PRTU Welfare</Heading>
-          <Text color="secondary" textWrap="pretty">
-            Teachers standing by teachers. {inr(cfg.fee)} a month, decided together on an open ledger.
-          </Text>
-        </VStack>
+        <PhotoBanner
+          id={PHOTOS.hero}
+          ratio={isPhone ? (isVeryNarrow ? 4 / 3 : 16 / 10) : 16 / 10}
+          alt="Government school teacher standing beside a classroom chalkboard"
+          isPriority
+        >
+          <VStack gap={isPhone ? 2 : 3}>
+            <LogoMark size={isPhone ? 36 : 44} tone="inverse" />
+            <VStack gap={1}>
+              <Heading level={1} type={isPhone ? 'display-3' : 'display-2'} color="inherit" textWrap="balance">PRTU Welfare</Heading>
+              <Text color="inherit" textWrap="pretty">
+                Teachers standing by teachers. {inr(cfg.fee)} a month, decided together on an open ledger.
+              </Text>
+            </VStack>
+          </VStack>
+        </PhotoBanner>
 
         {/* Primary Phone Number + Demo OTP Sign-In */}
         <Card padding={isPhone ? 4 : 5} elevation="low">

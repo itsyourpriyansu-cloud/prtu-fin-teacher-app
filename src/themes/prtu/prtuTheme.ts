@@ -2,25 +2,10 @@ import {themePalette} from '@astryxdesign/core/palette';
 import {defineTheme} from '@astryxdesign/core/theme';
 import {neutralTheme} from '@astryxdesign/theme-neutral';
 
-// Subtle teacher's register + finance ledger pattern:
-// - Warm indigo & emerald ambient corner glows
-// - Fine dot intersections (28px grid) evoking precision fintech + chalkboard graph paper
-// - Subtle ruled ledger lines (28px horizontal rhythm + 112px major vertical ledger columns)
-const TEACHER_FINANCE_BG = [
-  'radial-gradient(680px circle at 92% -4%, color-mix(in srgb, var(--color-accent) 14%, transparent), transparent 62%)',
-  'radial-gradient(580px circle at 6% 104%, color-mix(in srgb, var(--color-success) 11%, transparent), transparent 60%)',
-  'radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--color-accent) 20%, transparent) 1px, transparent 0)',
-  'linear-gradient(to bottom, color-mix(in srgb, var(--color-border-emphasized) 28%, transparent) 1px, transparent 1px)',
-  'linear-gradient(to right, color-mix(in srgb, var(--color-accent) 12%, transparent) 1px, transparent 1px)',
-].join(', ');
-
-const TEACHER_FINANCE_BG_SIZE = '100% 100%, 100% 100%, 28px 28px, 100% 28px, 112px 100%';
-
 // Vibrant indigo-led teachers' community fintech theme for PRTU Welfare:
-// - Warm off-white archival ledger paper in light mode (#F6F3EC) & deep chalkboard indigo-slate in dark mode (#111722)
-// - Subtle teacher-register & finance ledger pattern across both modes
-// - Tasteful frosted glassmorphism on floating navigation, popovers, dialogs, and base cards
-// - Expressive, responsive motion timing and GitHub-style membership contribution heatmap cells
+// - Clean warm archival off-white paper in light mode (#F6F3EC) & deep chalkboard indigo-slate in dark mode (#111722)
+// - Solid clean page canvas without distracting background grid patterns or ambient glow overlays
+// - Expressive, responsive motion timing and accessible mobile typography & touch controls
 export const prtuTheme = defineTheme({
   name: 'prtu',
   extends: neutralTheme,
@@ -86,19 +71,6 @@ export const prtuTheme = defineTheme({
             '--size-element-md': '2.75rem',
             '--size-element-lg': '3.125rem',
           },
-          components: {
-            'app-shell': {
-              base: {
-                // Disable fixed background attachment on mobile to prevent scroll jank
-                backgroundAttachment: 'scroll',
-              },
-            },
-            center: {
-              base: {
-                backgroundAttachment: 'scroll',
-              },
-            },
-          },
         },
       },
       {
@@ -139,17 +111,11 @@ export const prtuTheme = defineTheme({
     'app-shell': {
       base: {
         backgroundColor: 'var(--color-background-surface)',
-        backgroundImage: TEACHER_FINANCE_BG,
-        backgroundSize: TEACHER_FINANCE_BG_SIZE,
-        backgroundAttachment: 'fixed',
       },
     },
     center: {
       base: {
         backgroundColor: 'var(--color-background-surface)',
-        backgroundImage: TEACHER_FINANCE_BG,
-        backgroundSize: TEACHER_FINANCE_BG_SIZE,
-        backgroundAttachment: 'fixed',
       },
     },
     'app-shell-header': {

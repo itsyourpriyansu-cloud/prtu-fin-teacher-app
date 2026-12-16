@@ -714,18 +714,12 @@ export const prtuTheme = {
     },
     "app-shell": {
       "base": {
-        "backgroundColor": "var(--color-background-surface)",
-        "backgroundImage": "radial-gradient(680px circle at 92% -4%, color-mix(in srgb, var(--color-accent) 14%, transparent), transparent 62%), radial-gradient(580px circle at 6% 104%, color-mix(in srgb, var(--color-success) 11%, transparent), transparent 60%), radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--color-accent) 20%, transparent) 1px, transparent 0), linear-gradient(to bottom, color-mix(in srgb, var(--color-border-emphasized) 28%, transparent) 1px, transparent 1px), linear-gradient(to right, color-mix(in srgb, var(--color-accent) 12%, transparent) 1px, transparent 1px)",
-        "backgroundSize": "100% 100%, 100% 100%, 28px 28px, 100% 28px, 112px 100%",
-        "backgroundAttachment": "fixed"
+        "backgroundColor": "var(--color-background-surface)"
       }
     },
     "center": {
       "base": {
-        "backgroundColor": "var(--color-background-surface)",
-        "backgroundImage": "radial-gradient(680px circle at 92% -4%, color-mix(in srgb, var(--color-accent) 14%, transparent), transparent 62%), radial-gradient(580px circle at 6% 104%, color-mix(in srgb, var(--color-success) 11%, transparent), transparent 60%), radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--color-accent) 20%, transparent) 1px, transparent 0), linear-gradient(to bottom, color-mix(in srgb, var(--color-border-emphasized) 28%, transparent) 1px, transparent 1px), linear-gradient(to right, color-mix(in srgb, var(--color-accent) 12%, transparent) 1px, transparent 1px)",
-        "backgroundSize": "100% 100%, 100% 100%, 28px 28px, 100% 28px, 112px 100%",
-        "backgroundAttachment": "fixed"
+        "backgroundColor": "var(--color-background-surface)"
       }
     },
     "app-shell-header": {
@@ -855,18 +849,6 @@ export const prtuTheme = {
             "--size-element-sm": "2.375rem",
             "--size-element-md": "2.75rem",
             "--size-element-lg": "3.125rem"
-          },
-          "components": {
-            "app-shell": {
-              "base": {
-                "backgroundAttachment": "scroll"
-              }
-            },
-            "center": {
-              "base": {
-                "backgroundAttachment": "scroll"
-              }
-            }
           }
         }
       },
