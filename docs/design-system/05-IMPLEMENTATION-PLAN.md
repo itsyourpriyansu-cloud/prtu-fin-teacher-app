@@ -23,9 +23,13 @@
 
 **Done when** the baseline numbers are written below.
 
-> Baseline (fill in):
-> - Prod tab switch: ___ ms
-> - Gates: build ___ · test ___ · doctor src ___ · doctor dist ___
+> Baseline (measured 2026-12-17, `npm run build && npm run preview` at 390 × 844, `Ravi Kumar` / Admin, fresh seed):
+> - Prod tab switch (`performance.now()`, tap → new `h1`, 10 transitions across 2 rounds): **34–313 ms** overall (median **99 ms**); cold round **78–313 ms** (Home→Cases 313 ms, Cases→Ledger 157 ms, Ledger→Members 139 ms, Home→Me 161 ms, Members→Home 78 ms; median **157 ms**); warm round **34–100 ms** (Cases 34 ms, Ledger 66 ms, Members 61 ms, Me 100 ms, Home 97 ms; median **66 ms**).
+> - Gates: build **pass** (3.85 s) · test **pass** (12/12) · doctor src **pass** (26 pass, 1 warn `cli-on-path`, 0 fail) · doctor dist **pass** (25 pass, 1 warn `cli-on-path`, 0 fail)
+> - Acceptance counts (fresh seed, Ravi Kumar / Admin):
+>   - **Cases (12)**: All 12 · Needs me 2 (`#1010`, `#1007`) · In progress 8 · My cases 0 · Closed 4 (2 completed, 1 rejected, 1 no_evidence) · Categories: medical 5, other 2, marriage 1, death 1, education 1, calamity 1, accident 1
+>   - **Members (60)**: All 60 · Active 41 · Inactive 19 · Roles: office bearers 6 (admin 1, president 1, secretary 1, treasurer 1, committee 2), member 54
+>   - **Ledger (1,201)**: All 1,201 · Paid in (subscription) 1,197 · Paid out (disbursement) 3 · Opening corpus 1 · Modes: UPI 726, Bank transfer 244, IMPS 230, Corpus 1
 
 ## Phase 1: Theme tokens (`src/themes/prtu/prtuTheme.ts`)
 
