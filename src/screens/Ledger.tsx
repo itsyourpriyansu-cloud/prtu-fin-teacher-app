@@ -22,15 +22,16 @@ import {TextInput} from '@astryxdesign/core/TextInput';
 import {Token} from '@astryxdesign/core/Token';
 import {
   BasicCheckCircle,
-  BasicClose,
   BasicCopy,
   BasicDownload,
+  BasicShare1,
+  TradeChevronRight,
   TradeImportArrowDown,
   TradeImportArrowUp,
 } from 'finicon';
-import {addMonths, inr, monthKey} from '../domain';
+import {addMonths, CATEGORY_LABEL, inr, monthKey} from '../domain';
 import {derive, toast} from '../store';
-import {CATEGORY_PHOTO, date, DualLineChartCard, LogoMark, MemberAvatar, monthlyCashflowSeries, PageTitle, photo, TreasuryBento, useMobileLayout} from '../ui';
+import {CATEGORY_PHOTO, date, DualLineChartCard, IconPlate, LogoMark, MemberAvatar, monthlyCashflowSeries, PageTitle, photo, StatusPill, TreasuryBento, useMobileLayout} from '../ui';
 import type {DB, LedgerEntry} from '../types';
 
 type Filter = 'all' | 'subscription' | 'disbursement';
@@ -427,7 +428,7 @@ export function Ledger({db}: {db: DB}) {
   );
 }
 
-/** GPay / PhonePe-style transaction row: clean avatar, 2-line identity + mode chip, right-aligned signed amount + status cue. */
+/** C10 Transaction row: 40px semantic icon plate, 2-line plain subtitle, right-aligned signed amount + date. */
 export function LedgerRow({
   db,
   e,
@@ -445,19 +446,63 @@ export function LedgerRow({
   const {isPhone} = useMobileLayout();
   const name = e.memberId ? byId.get(e.memberId)?.name ?? 'Member' : 'Welfare fund corpus';
   const c = e.caseId ? db.cases.find((x) => x.id === e.caseId) : undefined;
+  const isOut = e.amount < 0;
+  const mode = detectPaymentMode(e);
+
+  if (isPhone) {
+    const phoneTitle = isOut && c ? `Case #${c.no} · ${CATEGORY_LABEL[c.category]}` : name;
+    const noteHasMode = e.note.toLowerCase().includes(mode.toLowerCase());
+    const phoneSub = isOut
+      ? `To ${name} · ${mode}`
+      : e.type === 'opening'
+        ? `Opening corpus · ${mode}`
+        : noteHasMode
+          ? e.note
+          : `${e.note} · ${mode}`;
+    return (
+      <ListItem
+        align="center"
+        startContent={
+          <IconPlate
+            icon={isOut ? TradeImportArrowUp : TradeImportArrowDown}
+            tone={isOut ? 'neutral' : 'success'}
+            shape="circle"
+            size={40}
+          />
+        }
+        label={<Text weight="semibold" textWrap="pretty">{phoneTitle}</Text>}
+        description={
+          <Text type="supporting" color="secondary" textWrap="pretty">
+            {phoneSub}
+          </Text>
+        }
+        endContent={
+          <VStack gap={0.5} hAlign="end">
+            <Text weight="semibold" color={isOut ? 'primary' : 'success'} hasTabularNumbers textWrap="nowrap">
+              {isOut ? '−' : '+'}{inr(Math.abs(e.amount))}
+            </Text>
+            <Text size="xsm" color="secondary" textWrap="nowrap">
+              {when}
+            </Text>
+          </VStack>
+        }
+        onClick={onSelect}
+        href={!onSelect && isLinked ? (e.caseId ? `#/cases/${e.caseId}` : e.memberId ? `#/members/${e.memberId}` : undefined) : undefined}
+      />
+    );
+  }
+
   const start = c
     ? <Avatar src={photo(CATEGORY_PHOTO[c.category])} name={c.title} shape="rounded" size="md" tooltip={false} />
     : e.memberId ? <MemberAvatar id={e.memberId} name={name} size="md" tooltip={false} /> : <LogoMark size={36} />;
-  const isOut = e.amount < 0;
-  const mode = detectPaymentMode(e);
   const titleText = c ? `${name} · Case #${c.no}` : name;
 
   return (
     <ListItem
-      align={isPhone ? 'start' : 'center'}
+      align="center"
       label={<Text weight="semibold" textWrap="pretty">{titleText}</Text>}
       description={
-        <Text type="supporting" color="secondary" textWrap={isPhone ? 'pretty' : 'nowrap'}>
+        <Text type="supporting" color="secondary" textWrap="nowrap">
           {when} · {mode}
         </Text>
       }
@@ -481,7 +526,7 @@ export function LedgerRow({
   );
 }
 
-/** GPay / PhonePe-style Transaction Receipt sheet (tap any ledger row). */
+/** C25 Transaction Receipt sheet (tap any ledger row). */
 export function TransactionReceiptSheet({
   db,
   entry,
@@ -513,11 +558,116 @@ export function TransactionReceiptSheet({
     if (!entry.ref) return;
     try {
       await navigator.clipboard.writeText(entry.ref);
-      toast({text: `Copied reference ${entry.ref}`, tone: 'info', uniqueId: `copy-${entry.id}`});
+      toast({text: 'UTR copied', tone: 'info', uniqueId: `copy-${entry.id}`});
     } catch {
       toast({text: `Reference: ${entry.ref}`, tone: 'info', uniqueId: `copy-${entry.id}`});
     }
   };
+
+  const shareReceipt = async () => {
+    const amountStr = `${isOut ? '−' : '+'}${inr(Math.abs(entry.amount))}`;
+    const summary = `PRTU Welfare receipt: ${amountStr} · ${member?.name ?? 'PRTU Welfare Fund'} · ${mode}${entry.ref ? ` · UTR ${entry.ref}` : ''} · ${fullTimestamp}`;
+    if (typeof navigator !== 'undefined' && 'share' in navigator && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({title: 'PRTU Welfare Receipt', text: summary});
+        return;
+      } catch {
+        // fallback to clipboard
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(summary);
+      toast({text: 'Receipt copied to clipboard', tone: 'info', uniqueId: `share-${entry.id}`});
+    } catch {
+      toast({text: summary, tone: 'info', uniqueId: `share-${entry.id}`});
+    }
+  };
+
+  if (isPhone) {
+    return (
+      <BottomSheet
+        isOpen
+        onOpenChange={(o) => !o && onClose()}
+        label="Transaction receipt"
+        purpose="info"
+        height="hug"
+        padding={isVeryNarrow ? 3 : 4}
+      >
+        <VStack gap={4} paddingBlockEnd={2}>
+          <VStack gap={2} hAlign="center" paddingBlockStart={1}>
+            <IconPlate
+              icon={isOut ? TradeImportArrowUp : TradeImportArrowDown}
+              tone={isOut ? 'neutral' : 'success'}
+              shape="circle"
+              size={56}
+            />
+            <Text
+              type="display-1"
+              weight="semibold"
+              color={isOut ? 'primary' : 'success'}
+              hasTabularNumbers
+              textWrap="nowrap"
+            >
+              {isOut ? '−' : '+'}{inr(Math.abs(entry.amount))}
+            </Text>
+            <HStack gap={2} vAlign="center" wrap="wrap" hAlign="center">
+              <StatusPill label="Completed" tone="success" />
+              <Text size="xsm" color="secondary">{fullTimestamp}</Text>
+            </HStack>
+          </VStack>
+
+          <Card variant="muted" padding={0}>
+            <List hasDividers>
+              <ListItem
+                label={isOut ? 'To' : 'From'}
+                description={member ? `${member.name} · ${member.district}` : 'PRTU Welfare Fund'}
+                endContent={member ? <Icon icon={TradeChevronRight} size="sm" color="secondary" /> : undefined}
+                href={member ? `#/members/${member.id}` : undefined}
+                onClick={member ? onClose : undefined}
+              />
+              {kase && (
+                <ListItem
+                  label="Welfare case"
+                  description={`#${kase.no} · ${kase.title}`}
+                  endContent={<Icon icon={TradeChevronRight} size="sm" color="secondary" />}
+                  href={`#/cases/${kase.id}`}
+                  onClick={onClose}
+                />
+              )}
+              <ListItem label="For" description={entry.note} />
+              <ListItem label="Method" description={mode} />
+              <ListItem
+                label="UTR / Reference"
+                description={entry.ref ?? 'Verified ledger entry'}
+                endContent={
+                  entry.ref ? (
+                    <IconButton
+                      label="Copy UTR"
+                      tooltip="Copy UTR"
+                      variant="ghost"
+                      size="md"
+                      icon={<Icon icon={BasicCopy} />}
+                      onClick={copyRef}
+                    />
+                  ) : undefined
+                }
+              />
+              {recorder && <ListItem label="Recorded by" description={recorder.name} />}
+            </List>
+          </Card>
+
+          <Button
+            label="Share receipt"
+            variant="secondary"
+            size="lg"
+            width="full"
+            icon={<Icon icon={BasicShare1} />}
+            onClick={shareReceipt}
+          />
+        </VStack>
+      </BottomSheet>
+    );
+  }
 
   const receiptBody = (
     <VStack gap={4}>
@@ -531,14 +681,14 @@ export function TransactionReceiptSheet({
             {isOut ? '−' : '+'}{inr(Math.abs(entry.amount))}
           </Text>
           <HStack gap={2} vAlign="center" wrap="wrap">
-            <Token size="sm" color="gray" label={mode} />
-            <Text type="supporting" color="secondary">{fullTimestamp}</Text>
+            <StatusPill label="Completed" tone="success" />
+            <Text type="supporting" color="secondary">{mode} · {fullTimestamp}</Text>
           </HStack>
         </VStack>
       </Card>
 
       <Card padding={4}>
-        <MetadataList label={{position: isPhone ? 'top' : 'start'}}>
+        <MetadataList label={{position: 'start'}}>
           <MetadataListItem label={isOut ? 'Paid to' : 'Paid by'}>
             {member ? `${member.name} · ${member.district}` : 'PRTU Welfare Fund'}
           </MetadataListItem>
@@ -585,33 +735,6 @@ export function TransactionReceiptSheet({
       <Button label="Done" variant="primary" onClick={onClose} />
     </HStack>
   );
-
-  if (isPhone) {
-    return (
-      <BottomSheet isOpen onOpenChange={(o) => !o && onClose()} label="Transaction receipt" height="capped" padding={isVeryNarrow ? 4 : 5}>
-        <VStack gap={4}>
-          <HStack gap={2} vAlign="center">
-            <StackItem size="fill">
-              <Heading level={2}>Transaction receipt</Heading>
-            </StackItem>
-            <IconButton label="Close receipt" variant="ghost" size="md" icon={<Icon icon={BasicClose} />} onClick={onClose} />
-          </HStack>
-          <Divider isFullBleed />
-          {receiptBody}
-          <Divider isFullBleed />
-          <VStack gap={2} hAlign="stretch">
-            <Button label="Done" variant="primary" size="lg" width="full" onClick={onClose} />
-            {kase && (
-              <Button label={`Open case #${kase.no}`} variant="secondary" size="lg" width="full" href={`#/cases/${kase.id}`} onClick={onClose} />
-            )}
-            {member && !kase && (
-              <Button label="View member" variant="secondary" size="lg" width="full" href={`#/members/${member.id}`} onClick={onClose} />
-            )}
-          </VStack>
-        </VStack>
-      </BottomSheet>
-    );
-  }
 
   return (
     <Dialog isOpen onOpenChange={(o) => !o && onClose()} purpose="info" width={480}>

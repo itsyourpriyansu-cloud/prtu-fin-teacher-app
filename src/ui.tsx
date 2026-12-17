@@ -1,15 +1,18 @@
-import {useEffect, useId, useRef, useState, type FormEvent, type ReactNode} from 'react';
+import {createContext, useCallback, useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactNode} from 'react';
 import {AspectRatio} from '@astryxdesign/core/AspectRatio';
 import {Avatar, type AvatarProps} from '@astryxdesign/core/Avatar';
+import {Badge} from '@astryxdesign/core/Badge';
 import {Banner} from '@astryxdesign/core/Banner';
 import {BottomSheet} from '@astryxdesign/core/BottomSheet';
 import {Button} from '@astryxdesign/core/Button';
 import {Card, type CardVariant} from '@astryxdesign/core/Card';
+import {Carousel} from '@astryxdesign/core/Carousel';
 import {Center} from '@astryxdesign/core/Center';
 import {ClickableCard} from '@astryxdesign/core/ClickableCard';
 import {Collapsible} from '@astryxdesign/core/Collapsible';
 import {Dialog, DialogHeader, type DialogPurpose} from '@astryxdesign/core/Dialog';
 import {Divider} from '@astryxdesign/core/Divider';
+import type {DropdownMenuOption} from '@astryxdesign/core/DropdownMenu';
 import {Grid} from '@astryxdesign/core/Grid';
 import {Heading} from '@astryxdesign/core/Heading';
 import {Icon, type IconType} from '@astryxdesign/core/Icon';
@@ -17,15 +20,21 @@ import {IconButton} from '@astryxdesign/core/IconButton';
 import {HStack, Layout, LayoutContent, LayoutFooter, StackItem, VStack} from '@astryxdesign/core/Layout';
 import {Link} from '@astryxdesign/core/Link';
 import {List, ListItem} from '@astryxdesign/core/List';
+import {MoreMenu} from '@astryxdesign/core/MoreMenu';
 import {Overlay} from '@astryxdesign/core/Overlay';
+import {ProgressBar} from '@astryxdesign/core/ProgressBar';
+import {RadioList, RadioListItem} from '@astryxdesign/core/RadioList';
 import {StatusDot} from '@astryxdesign/core/StatusDot';
 import {Text} from '@astryxdesign/core/Text';
+import {TextInput} from '@astryxdesign/core/TextInput';
 import {Thumbnail} from '@astryxdesign/core/Thumbnail';
+import {ToggleButton} from '@astryxdesign/core/ToggleButton';
 import {Token, type TokenColor} from '@astryxdesign/core/Token';
 import {useMediaQuery} from '@astryxdesign/core/hooks';
 import {MediaTheme, useTheme} from '@astryxdesign/core/theme';
 import {
   AccountAlertTriangle,
+  AccountClock,
   AccountCommunity,
   AccountEyeClosed1,
   AccountEyeOpen,
@@ -34,10 +43,14 @@ import {
   AccountShieldMoney,
   AccountUser1,
   AssetImmovableProperty,
+  BasicCheckCircle,
   BasicClose,
+  BasicCopy,
   BasicGift,
   BasicImage,
+  BasicMore,
   BasicMoreContained,
+  BasicShare1,
   BasicThermometer,
   CommunityBook,
   CommunityFileText,
@@ -48,23 +61,96 @@ import {
   TradeArrowTrendUp,
   TradeChevronLeft,
   TradeChevronRight,
+  TradeFilters2,
   TradeSearchZoomIn,
   TradeSearchZoomOut,
 } from 'finicon';
-import {addMonths, CATEGORY_LABEL, caseLabel, inr, monthKey, ROLE_LABEL, uid} from './domain';
+import {addMonths, canViewPollResults, CATEGORY_LABEL, caseLabel, inr, lastPoll, monthKey, ROLE_LABEL, tally, uid} from './domain';
 import {memberAvatarUri} from './avatars';
-import {toast, useStore} from './store';
-import type {Case, Category, Doc, LedgerEntry, Role} from './types';
+import {act, toast, useStore} from './store';
+import type {Case, Category, Doc, LedgerEntry, Member, Role, Vote} from './types';
 
 /* ---------- responsive mobile viewport helpers (desktop >= 768px stays untouched) ---------- */
 
 export function useMobileLayout() {
   const isPhone = useMediaQuery('(max-width: 767px)', false);
   const isCompact = useMediaQuery('(max-width: 419px)', false);
-  const isVeryNarrow = useMediaQuery('(max-width: 369px)', false);
+  const isVeryNarrow = useMediaQuery('(max-width: 374px)', false);
   const {textScale} = useStore();
   const isLargeText = isPhone && textScale !== 'standard';
   return {isPhone, isCompact, isVeryNarrow, isLargeText, textScale};
+}
+
+export function useReducedTransparency() {
+  return useMediaQuery('(prefers-reduced-transparency: reduce)', false);
+}
+
+const HIDE_BALANCE_KEY = 'prtu-welfare:hide-balance';
+
+/** Persisted hide-balance toggle for FundCard / BalanceHero (presentation-only localStorage key). */
+export function useHideBalance() {
+  const [hidden, setHidden] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(HIDE_BALANCE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggle = useCallback(() => {
+    setHidden((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(HIDE_BALANCE_KEY, next ? '1' : '0');
+      } catch {
+        // ignore storage restrictions
+      }
+      return next;
+    });
+  }, []);
+  return [hidden, toggle] as const;
+}
+
+/* ---------- C01 mobile navigation bar context ---------- */
+
+export interface MobileNavBarState {
+  inlineTitle?: string;
+  isTitleCollapsed?: boolean;
+  backHref?: string;
+  backLabel?: string;
+  onBack?: () => void;
+  trailingAction?: ReactNode;
+  hideBar?: boolean;
+}
+
+export interface MobileNavBarContextValue {
+  state: MobileNavBarState;
+  setState: (patch: Partial<MobileNavBarState>) => void;
+  reset: () => void;
+}
+
+export const MobileNavBarContext = createContext<MobileNavBarContextValue | null>(null);
+
+export function useMobileNavBar(config: Partial<MobileNavBarState>) {
+  const ctx = useContext(MobileNavBarContext);
+  const setState = ctx?.setState;
+  const reset = ctx?.reset;
+  useEffect(() => {
+    if (!setState) return;
+    setState(config);
+    return () => {
+      reset?.();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    setState,
+    reset,
+    config.inlineTitle,
+    config.backHref,
+    config.backLabel,
+    config.hideBar,
+    Boolean(config.onBack),
+    Boolean(config.trailingAction),
+  ]);
 }
 
 /* ---------- brand ---------- */
@@ -198,8 +284,9 @@ export function RoleToken({role, size = 'sm'}: {role: Role; size?: 'sm' | 'md'})
 
 /* ---------- case status ---------- */
 
-type Tone = 'success' | 'warning' | 'error' | 'accent' | 'neutral';
-const TONE: Record<string, Tone> = {
+export type StatusTone = 'success' | 'warning' | 'error' | 'accent' | 'neutral';
+
+const TONE: Record<string, StatusTone> = {
   submitted: 'warning',
   polling: 'accent',
   review: 'neutral',
@@ -211,15 +298,118 @@ const TONE: Record<string, Tone> = {
   rejected: 'neutral',
   no_evidence: 'neutral',
 };
-export const caseTone = (c: Case): Tone => TONE[c.status === 'closed' ? c.closedAs! : c.status] ?? 'neutral';
+export const caseTone = (c: Case): StatusTone => TONE[c.status === 'closed' ? c.closedAs! : c.status] ?? 'neutral';
 
-const TONE_TOKEN_COLOR: Record<Tone, TokenColor> = {
+const TONE_TOKEN_COLOR: Record<StatusTone, TokenColor> = {
   success: 'green',
   warning: 'orange',
   error: 'red',
   accent: 'blue',
   neutral: 'gray',
 };
+
+/** C15 Status pill: five semantic tones only, leading 6px StatusDot + word. */
+export function StatusPill({
+  label,
+  tone = 'neutral',
+  isPulsing = false,
+}: {
+  label: string;
+  tone?: StatusTone;
+  isPulsing?: boolean;
+}) {
+  return (
+    <Token
+      size="sm"
+      color={TONE_TOKEN_COLOR[tone]}
+      icon={<StatusDot variant={tone} label={label} isPulsing={isPulsing} />}
+      label={label}
+    />
+  );
+}
+
+/** C15 Neutral chip: plain secondary icon + text for non-status facts (category, role, mode). */
+export function NeutralChip({icon, label}: {icon: IconType; label: string}) {
+  return (
+    <HStack gap={1} vAlign="center">
+      <Icon icon={icon} size="sm" color="secondary" />
+      <Text type="supporting" color="secondary" textWrap="nowrap">{label}</Text>
+    </HStack>
+  );
+}
+
+/** C34 Icon plate: 40px circle or rounded-12 tile (or 32px settings square) using semantic tints only. */
+export function IconPlate({
+  icon,
+  tone = 'neutral',
+  shape = 'circle',
+  size,
+}: {
+  icon: IconType;
+  tone?: StatusTone;
+  shape?: 'circle' | 'tile' | 'settings';
+  size?: number;
+}) {
+  const variant: CardVariant =
+    shape === 'settings'
+      ? 'icon-plate-settings'
+      : shape === 'tile'
+        ? tone === 'warning'
+          ? 'icon-plate-warning-tile'
+          : 'icon-plate-tile'
+        : tone === 'success'
+          ? 'icon-plate-success'
+          : tone === 'warning'
+            ? 'icon-plate-warning'
+            : tone === 'error'
+              ? 'icon-plate-error'
+              : tone === 'accent'
+                ? 'icon-plate-accent'
+                : 'icon-plate';
+  const dim = size ?? (shape === 'settings' ? 32 : 40);
+  const iconSize = shape === 'settings' ? 'sm' : dim >= 56 ? 'lg' : 'md';
+  return (
+    <Card variant={variant} width={dim} height={dim} padding={0}>
+      <HStack width="100%" height="100%" hAlign="center" vAlign="center">
+        <Icon icon={icon} size={iconSize} color="inherit" />
+      </HStack>
+    </Card>
+  );
+}
+
+/** C08 Section header: Title 2 + optional count Badge + optional 44px trailing link with chevron. */
+export function SectionHeader({
+  title,
+  count,
+  actionLabel,
+  actionHref,
+  onAction,
+}: {
+  title: string;
+  count?: number;
+  actionLabel?: string;
+  actionHref?: string;
+  onAction?: () => void;
+}) {
+  return (
+    <HStack gap={2} vAlign="center" hAlign="between">
+      <HStack gap={2} vAlign="center">
+        <Heading level={2}>{title}</Heading>
+        {count !== undefined && count > 0 && <Badge label={String(count)} variant="orange" />}
+      </HStack>
+      {actionLabel && (actionHref || onAction) && (
+        <Button
+          label={actionLabel}
+          variant="section-link"
+          size="md"
+          href={actionHref}
+          onClick={onAction}
+          endContent={<Icon icon={TradeChevronRight} size="sm" color="inherit" />}
+        />
+      )}
+    </HStack>
+  );
+}
 
 /** Quiet status for rows: dot + text. */
 export function CaseStatus({c}: {c: Case}) {
@@ -233,28 +423,40 @@ export function CaseStatus({c}: {c: Case}) {
 
 /** Semantic status pill for case headers (five tones only: green/orange/red/gray/blue). */
 export function CaseBadge({c}: {c: Case}) {
-  return <Token size="sm" color={TONE_TOKEN_COLOR[caseTone(c)]} label={caseLabel(c)} />;
+  return <StatusPill tone={caseTone(c)} label={caseLabel(c)} isPulsing={c.status === 'polling'} />;
 }
 
-/* ---------- navigation ---------- */
+/* ---------- navigation (C01) ---------- */
 
-export function BackLink({href, label}: {href: string; label: string}) {
+export function BackLink({href, label, onBack}: {href: string; label: string; onBack?: () => void}) {
   const {isPhone} = useMobileLayout();
+  const navCtx = useContext(MobileNavBarContext);
+
+  useEffect(() => {
+    if (!isPhone || !navCtx) return;
+    navCtx.setState({backHref: href, backLabel: label, onBack});
+    return () => navCtx.setState({backHref: undefined, backLabel: undefined, onBack: undefined});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPhone, Boolean(navCtx), href, label, onBack]);
+
   if (isPhone) {
+    // When Phase 4 AppShell renders the C01 nav bar, BackLink mounts there; otherwise render an accessible 44px back button inline.
+    if (navCtx) return null;
     return (
       <HStack hAlign="start">
-        <Button
+        <IconButton
           label={`Back to ${label}`}
-          variant="ghost"
-          size="sm"
+          variant="secondary"
+          size="md"
           icon={<Icon icon={TradeChevronLeft} />}
-          href={href}
+          href={onBack ? undefined : href}
+          onClick={onBack}
         />
       </HStack>
     );
   }
   return (
-    <Link href={href} color="secondary">
+    <Link href={onBack ? undefined : href} onClick={onBack} color="secondary">
       <HStack gap={1} vAlign="center">
         <Icon icon={TradeChevronLeft} size="sm" color="inherit" />
         {label}
@@ -265,14 +467,37 @@ export function BackLink({href, label}: {href: string; label: string}) {
 
 export function PageTitle({title, subtitle, action}: {title: string; subtitle?: ReactNode; action?: ReactNode}) {
   const {isPhone} = useMobileLayout();
+  const navCtx = useContext(MobileNavBarContext);
+  const sentinelRef = useRef<HTMLHeadingElement | null>(null);
+
+  useEffect(() => {
+    if (!isPhone || !navCtx) return;
+    navCtx.setState({inlineTitle: title, isTitleCollapsed: false});
+    const el = sentinelRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        navCtx.setState({isTitleCollapsed: !entry.isIntersecting});
+      },
+      {threshold: 0},
+    );
+    io.observe(el);
+    return () => {
+      io.disconnect();
+      navCtx.setState({inlineTitle: undefined, isTitleCollapsed: false});
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPhone, Boolean(navCtx), title]);
+
   if (isPhone) {
     return (
-      <VStack gap={3} hAlign="stretch">
-        <VStack gap={1}>
-          <Heading level={1} textWrap="balance">{title}</Heading>
+      <VStack gap={navCtx ? 1 : 3} hAlign="stretch">
+        <VStack gap={0.5}>
+          <Heading ref={sentinelRef} level={1} textWrap="balance">{title}</Heading>
           {subtitle && <Text type="supporting" color="secondary" textWrap="pretty">{subtitle}</Text>}
         </VStack>
-        {action}
+        {!navCtx && action}
       </VStack>
     );
   }
@@ -289,9 +514,28 @@ export function PageTitle({title, subtitle, action}: {title: string; subtitle?: 
   );
 }
 
-/* ---------- dates ---------- */
+/* ---------- dates (01-FOUNDATIONS.md §9) ---------- */
 
 export const date = (iso: string) => new Date(iso).toLocaleDateString('en-IN', {day: 'numeric', month: 'short', year: 'numeric'});
+
+/** "Today, 10:52 am", "Yesterday", "9 Dec", "9 Dec 2025" (year only when not current year). */
+export function formatShortDate(iso: string) {
+  const d = new Date(iso);
+  const now = new Date();
+  const sameDay = (a: Date, b: Date) =>
+    a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  if (sameDay(d, now)) {
+    const t = d.toLocaleTimeString('en-IN', {hour: 'numeric', minute: '2-digit', hour12: true}).toLowerCase();
+    return `Today, ${t}`;
+  }
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (sameDay(d, yesterday)) return 'Yesterday';
+  if (d.getFullYear() === now.getFullYear()) {
+    return d.toLocaleDateString('en-IN', {day: 'numeric', month: 'short'});
+  }
+  return d.toLocaleDateString('en-IN', {day: 'numeric', month: 'short', year: 'numeric'});
+}
 
 const rtf = new Intl.RelativeTimeFormat('en-IN', {numeric: 'auto'});
 const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [['year', 31536000], ['month', 2592000], ['week', 604800], ['day', 86400], ['hour', 3600], ['minute', 60]];
@@ -908,16 +1152,698 @@ export function MetricTile({
   );
 }
 
-export function Stat({label, value}: {label: string; value: ReactNode}) {
+export function Stat({label, value, sub}: {label: string; value: ReactNode; sub?: string}) {
   return (
     <VStack gap={0.5}>
-      <Text type="supporting" color="secondary" textWrap="nowrap">{label}</Text>
-      <Text weight="semibold" hasTabularNumbers textWrap="nowrap">{value}</Text>
+      <Text size="xsm" color="secondary" textWrap="pretty">{label}</Text>
+      <Text size="2xl" weight="semibold" hasTabularNumbers textWrap="nowrap">{value}</Text>
+      {sub && <Text size="xsm" color="secondary" textWrap="pretty">{sub}</Text>}
     </VStack>
   );
 }
 
-/* ---------- adaptive sheet: bottom sheet on phones, dialog elsewhere ---------- */
+/** C17 Stat pair card: two related figures side by side in one grouped card. */
+export function StatPair({
+  left,
+  right,
+}: {
+  left: {label: string; value: ReactNode; sub?: string};
+  right: {label: string; value: ReactNode; sub?: string};
+}) {
+  const {isVeryNarrow, isLargeText} = useMobileLayout();
+  const stack = isVeryNarrow || isLargeText;
+  return (
+    <Card variant="group" padding={4}>
+      {stack ? (
+        <VStack gap={3}>
+          <Stat {...left} />
+          <Divider />
+          <Stat {...right} />
+        </VStack>
+      ) : (
+        <HStack gap={4} vAlign="stretch">
+          <StackItem size="fill"><Stat {...left} /></StackItem>
+          <Divider orientation="vertical" />
+          <StackItem size="fill"><Stat {...right} /></StackItem>
+        </HStack>
+      )}
+    </Card>
+  );
+}
+
+/** C05 + C04 Signature Fund Card: dark wallet card with BalanceHero, hide toggle, and monthly delta. */
+export function FundCard({
+  balance,
+  monthDelta,
+  activeCount,
+  updatedAgo,
+  isCompact = false,
+}: {
+  balance: number;
+  monthDelta: number;
+  activeCount?: number;
+  updatedAgo?: string;
+  isCompact?: boolean;
+}) {
+  const [hidden, toggleHidden] = useHideBalance();
+  const formattedDigits = inr(balance).replace(/^₹/, '');
+  const deltaPositive = monthDelta >= 0;
+  const deltaLabel = `${deltaPositive ? '+' : '−'}${inr(Math.abs(monthDelta))} this month`;
+
+  return (
+    <Card
+      variant="signature"
+      padding={isCompact ? 4 : 5}
+      aria-label={hidden ? 'PRTU Welfare Fund, balance hidden' : `PRTU Welfare Fund, balance ${inr(balance)}`}
+    >
+      <MediaTheme mode="dark">
+        <VStack gap={isCompact ? 2 : 3}>
+          <HStack gap={2} vAlign="center" hAlign="between">
+            <HStack gap={2} vAlign="center">
+              <LogoMark size={24} tone="inverse" />
+              <Text size="xsm" weight="semibold" color="secondary">PRTU Welfare Fund</Text>
+            </HStack>
+            <IconButton
+              label={hidden ? 'Show balance' : 'Hide balance'}
+              tooltip={hidden ? 'Show balance' : 'Hide balance'}
+              variant="ghost"
+              size="md"
+              icon={<Icon icon={hidden ? AccountEyeClosed1 : AccountEyeOpen} size="md" />}
+              onClick={toggleHidden}
+            />
+          </HStack>
+
+          <HStack gap={1} vAlign="end" aria-label={hidden ? 'Balance hidden' : `Fund balance ${inr(balance)}`}>
+            <Text size="2xl" weight="semibold" color="secondary" aria-hidden="true">₹</Text>
+            <Text type="display-1" weight="semibold" color="primary" hasTabularNumbers textWrap="nowrap">
+              {hidden ? '••••••' : formattedDigits}
+            </Text>
+          </HStack>
+
+          <HStack gap={2} vAlign="center" wrap="wrap">
+            <Token
+              size="sm"
+              color="on-card"
+              icon={<Icon icon={deltaPositive ? TradeArrowTrendUp : TradeArrowTrendDown} size="xsm" color="inherit" />}
+              label={deltaLabel}
+            />
+          </HStack>
+
+          {!isCompact && (activeCount !== undefined || updatedAgo) && (
+            <Text type="supporting" color="secondary" textWrap="pretty">
+              {activeCount !== undefined ? `${activeCount} active teachers` : ''}
+              {activeCount !== undefined && updatedAgo ? ' · ' : ''}
+              {updatedAgo ? `Updated ${updatedAgo}` : ''}
+            </Text>
+          )}
+        </VStack>
+      </MediaTheme>
+    </Card>
+  );
+}
+
+/** C07 Icon action row: 3–4 equal action tiles under a card, member, or case. */
+export interface IconActionItem {
+  key: string;
+  label: string;
+  icon: IconType;
+  href?: string;
+  onClick?: () => void;
+}
+
+export function IconActionRow({
+  items,
+  moreItems,
+}: {
+  items: IconActionItem[];
+  moreItems?: DropdownMenuOption[];
+}) {
+  return (
+    <Grid columns={{minWidth: 72, max: 4}} gap={2}>
+      {items.map((item) => (
+        <ClickableCard
+          key={item.key}
+          variant="action-tile"
+          padding={2}
+          label={item.label}
+          href={item.href}
+          onClick={item.onClick}
+        >
+          <VStack gap={1.5} hAlign="center" vAlign="center" height="100%">
+            <Icon icon={item.icon} size="lg" color="accent" />
+            <Text size="xsm" weight="medium" color="primary" textWrap="nowrap">{item.label}</Text>
+          </VStack>
+        </ClickableCard>
+      ))}
+      {moreItems && moreItems.length > 0 && (
+        <Card variant="action-tile" padding={2}>
+          <VStack gap={1} hAlign="center" vAlign="center" height="100%">
+            <MoreMenu
+              items={moreItems}
+              label="More options"
+              presentation="bottom-sheet"
+              variant="ghost"
+              size="md"
+              icon={<Icon icon={BasicMore} size="lg" color="accent" />}
+            />
+            <Text size="xsm" weight="medium" color="primary" textWrap="nowrap">More</Text>
+          </VStack>
+        </Card>
+      )}
+    </Grid>
+  );
+}
+
+/** C19 Search field: pill-shaped 44px muted search bar. */
+export function SearchField({
+  label,
+  placeholder,
+  value,
+  onChange,
+}: {
+  label: string;
+  placeholder: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <TextInput
+      label={label}
+      isLabelHidden
+      size="lg"
+      type="search"
+      startIcon="search"
+      placeholder={placeholder}
+      value={value}
+      onChange={onChange}
+      hasClear
+      enterKeyHint="search"
+      autoCapitalize="none"
+    />
+  );
+}
+
+/** C18 Horizontally scrolling filter chips with optional trailing Filters button and removable active chips. */
+export interface FilterChipOption {
+  value: string;
+  label: string;
+  count?: number;
+}
+
+export function FilterChips({
+  label,
+  options,
+  value,
+  onChange,
+  onOpenFilters,
+  hasActiveFilters = false,
+  activeRemovable,
+}: {
+  label: string;
+  options: readonly FilterChipOption[];
+  value: string;
+  onChange: (value: string) => void;
+  onOpenFilters?: () => void;
+  hasActiveFilters?: boolean;
+  activeRemovable?: {key: string; label: string; onRemove: () => void}[];
+}) {
+  return (
+    <VStack gap={2}>
+      <HStack gap={2} vAlign="center">
+        <StackItem size="fill">
+          <Carousel hasButtons={false} hasSnap gap={2} label={label}>
+            {options.map((opt) => {
+              const chipText = opt.count !== undefined ? `${opt.label} ${opt.count}` : opt.label;
+              return (
+                <ToggleButton
+                  key={opt.value}
+                  size="sm"
+                  label={chipText}
+                  isPressed={value === opt.value}
+                  onPressedChange={() => onChange(opt.value)}
+                />
+              );
+            })}
+          </Carousel>
+        </StackItem>
+        {onOpenFilters && (
+          <HStack gap={0.5} vAlign="start">
+            <IconButton
+              label={hasActiveFilters ? 'Filters (active)' : 'Filters'}
+              tooltip="Filters"
+              variant="secondary"
+              size="md"
+              icon={<Icon icon={TradeFilters2} />}
+              onClick={onOpenFilters}
+            />
+            {hasActiveFilters && <StatusDot variant="accent" label="Filters active" />}
+          </HStack>
+        )}
+      </HStack>
+      {activeRemovable && activeRemovable.length > 0 && (
+        <HStack gap={1.5} wrap="wrap" vAlign="center">
+          {activeRemovable.map((chip) => (
+            <Token
+              key={chip.key}
+              size="sm"
+              color="blue"
+              label={chip.label}
+              onRemove={chip.onRemove}
+            />
+          ))}
+        </HStack>
+      )}
+    </VStack>
+  );
+}
+
+/** C18 + C22 Filters bottom sheet with RadioList sections and pinned result count CTA. */
+export interface FilterSection {
+  key: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: {value: string; label: string; icon?: IconType}[];
+}
+
+export function FiltersSheet({
+  isOpen,
+  onClose,
+  sections,
+  resultCount,
+  onReset,
+  hasActiveFilters = false,
+}: {
+  isOpen: boolean;
+  onClose: () => void;
+  sections: FilterSection[];
+  resultCount: number;
+  onReset?: () => void;
+  hasActiveFilters?: boolean;
+}) {
+  const {isPhone, isVeryNarrow} = useMobileLayout();
+  const pad = isVeryNarrow ? 3 : 4;
+
+  const content = (
+    <VStack gap={5}>
+      {sections.map((sec) => (
+        <VStack key={sec.key} gap={2}>
+          <Text weight="semibold">{sec.label}</Text>
+          <Card variant="group" padding={2}>
+            <RadioList label={sec.label} isLabelHidden value={sec.value} onChange={sec.onChange}>
+              {sec.options.map((o) => (
+                <RadioListItem
+                  key={o.value}
+                  value={o.value}
+                  label={o.label}
+                  startContent={o.icon ? <Icon icon={o.icon} size="sm" color="secondary" /> : undefined}
+                />
+              ))}
+            </RadioList>
+          </Card>
+        </VStack>
+      ))}
+    </VStack>
+  );
+
+  if (isPhone) {
+    return (
+      <BottomSheet isOpen={isOpen} onOpenChange={(o) => !o && onClose()} label="Filters" purpose="info" height="hug" padding={0}>
+        <Layout
+          height="auto"
+          header={
+            <HStack gap={2} vAlign="center" hAlign="between" paddingInline={pad} paddingBlock={3}>
+              <HStack width={92} hAlign="start">
+                <Button label="Done" variant="ghost" size="md" onClick={onClose} />
+              </HStack>
+              <StackItem size="fill">
+                <Heading level={2} justify="center">Filters</Heading>
+              </StackItem>
+              <HStack width={92} hAlign="end">
+                {hasActiveFilters && onReset ? (
+                  <Button label="Reset" variant="ghost" size="md" onClick={onReset} />
+                ) : null}
+              </HStack>
+            </HStack>
+          }
+          content={<LayoutContent padding={pad}>{content}</LayoutContent>}
+          footer={
+            <LayoutFooter hasDivider padding={pad}>
+              <VStack width="100%" hAlign="stretch">
+                <Button
+                  label={`Show ${resultCount} result${resultCount === 1 ? '' : 's'}`}
+                  variant="primary"
+                  size="lg"
+                  width="full"
+                  onClick={onClose}
+                />
+              </VStack>
+            </LayoutFooter>
+          }
+        />
+      </BottomSheet>
+    );
+  }
+
+  return (
+    <Dialog isOpen={isOpen} onOpenChange={(o) => !o && onClose()} purpose="info" width={440}>
+      <Layout
+        header={<DialogHeader title="Filters" onOpenChange={(o) => !o && onClose()} hasDivider />}
+        content={<LayoutContent>{content}</LayoutContent>}
+        footer={
+          <LayoutFooter hasDivider>
+            <HStack gap={2} hAlign="between">
+              {hasActiveFilters && onReset ? <Button label="Reset" variant="ghost" onClick={onReset} /> : <Text aria-hidden="true"> </Text>}
+              <Button label={`Show ${resultCount} result${resultCount === 1 ? '' : 's'}`} variant="primary" onClick={onClose} />
+            </HStack>
+          </LayoutFooter>
+        }
+      />
+    </Dialog>
+  );
+}
+
+/** C21 Sticky action bar (glass surface sitting above the tab bar or bottom of a form). */
+export function StickyActions({
+  primary,
+  secondary,
+}: {
+  primary: ReactNode;
+  secondary?: ReactNode;
+}) {
+  const reducedTransparency = useReducedTransparency();
+  const {isVeryNarrow} = useMobileLayout();
+  return (
+    <Card variant={reducedTransparency ? 'sticky-glass-solid' : 'sticky-glass'} padding={isVeryNarrow ? 3 : 4}>
+      {secondary ? (
+        <Grid columns={{minWidth: 136, max: 2}} gap={2}>
+          {secondary}
+          {primary}
+        </Grid>
+      ) : (
+        primary
+      )}
+    </Card>
+  );
+}
+
+/** C24 Success state view (used after Pay dues, Record payment, Submit case, Disburse, Handover). */
+export interface SuccessStateProps {
+  title: string;
+  subtitle?: string;
+  timestamp?: string;
+  reference?: string;
+  shareText?: string;
+  doneLabel?: string;
+  secondaryLabel?: string;
+  secondaryHref?: string;
+  onSecondary?: () => void;
+  onDone: () => void;
+}
+
+export function SuccessState({
+  title,
+  subtitle,
+  timestamp,
+  reference,
+  shareText,
+  doneLabel = 'Done',
+  secondaryLabel,
+  secondaryHref,
+  onSecondary,
+  onDone,
+}: SuccessStateProps) {
+  const copyRef = async () => {
+    if (!reference) return;
+    try {
+      await navigator.clipboard.writeText(reference);
+      toast({text: 'UTR copied', tone: 'info', uniqueId: `copy-${reference}`});
+    } catch {
+      toast({text: `Reference: ${reference}`, tone: 'info', uniqueId: `copy-${reference}`});
+    }
+  };
+
+  const shareReceipt = async () => {
+    const text = shareText ?? `${title}${subtitle ? ` · ${subtitle}` : ''}${reference ? ` · Ref ${reference}` : ''}`;
+    if (typeof navigator !== 'undefined' && 'share' in navigator && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({title, text});
+        return;
+      } catch {
+        // user cancelled or unavailable — fall back to clipboard
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      toast({text: 'Receipt copied to clipboard', tone: 'info', uniqueId: 'share-receipt'});
+    } catch {
+      toast({text, tone: 'info', uniqueId: 'share-receipt'});
+    }
+  };
+
+  return (
+    <VStack gap={5} hAlign="center" paddingBlock={3} aria-live="polite">
+      <IconPlate icon={BasicCheckCircle} tone="success" shape="circle" size={72} />
+      <VStack gap={1} hAlign="center">
+        <Heading level={2} type="display-2" textWrap="balance">{title}</Heading>
+        {subtitle && <Text type="supporting" color="secondary" justify="center" textWrap="pretty">{subtitle}</Text>}
+        {timestamp && <Text size="xsm" color="secondary" justify="center">{timestamp}</Text>}
+      </VStack>
+      {reference && (
+        <Card variant="muted" padding={3} width="100%">
+          <HStack gap={2} vAlign="center" hAlign="between">
+            <VStack gap={0}>
+              <Text size="xsm" color="secondary">Reference / UTR</Text>
+              <Text type="code" hasTabularNumbers>{reference}</Text>
+            </VStack>
+            <IconButton
+              label="Copy reference"
+              tooltip="Copy UTR"
+              variant="ghost"
+              size="md"
+              icon={<Icon icon={BasicCopy} />}
+              onClick={copyRef}
+            />
+          </HStack>
+        </Card>
+      )}
+      <VStack gap={2} width="100%" hAlign="stretch">
+        <Button label={doneLabel} variant="primary" size="lg" width="full" onClick={onDone} />
+        {secondaryLabel && (secondaryHref || onSecondary) ? (
+          <Button
+            label={secondaryLabel}
+            variant="secondary"
+            size="lg"
+            width="full"
+            href={secondaryHref}
+            onClick={() => {
+              onSecondary?.();
+              onDone();
+            }}
+          />
+        ) : shareText ? (
+          <Button
+            label="Share receipt"
+            variant="secondary"
+            size="lg"
+            width="full"
+            icon={<Icon icon={BasicShare1} />}
+            onClick={shareReceipt}
+          />
+        ) : null}
+      </VStack>
+    </VStack>
+  );
+}
+
+/** C14 Two-step Poll Card (RadioList + Cast vote; neutral options, admin-only results). */
+const VOTE_LABELS: Record<Vote, string> = {
+  yes: 'Yes, support',
+  no: 'No',
+  na: 'Not applicable (abstain)',
+};
+
+const VOTE_SHORT: Record<Vote, string> = {
+  yes: 'Yes',
+  no: 'No',
+  na: 'N/A',
+};
+
+export function PollCard({
+  c,
+  applicant,
+  me,
+  isActiveMember,
+  activeAfter = 3,
+  eligibleCount,
+  showHeader = true,
+}: {
+  c: Case;
+  applicant?: Member;
+  me: Member;
+  isActiveMember: boolean;
+  activeAfter?: number;
+  eligibleCount?: number;
+  showHeader?: boolean;
+}) {
+  const p = lastPoll(c);
+  const myVote = p ? p.votes[me.id] : undefined;
+  const [choice, setChoice] = useState<Vote | ''>(myVote ?? '');
+  const [editing, setEditing] = useState(!myVote);
+
+  useEffect(() => {
+    setChoice(myVote ?? '');
+    setEditing(!myVote);
+  }, [c.id, myVote]);
+
+  if (!p) return null;
+
+  const isOwn = c.memberId === me.id;
+  const isOpen = new Date().toISOString() < p.endsAt;
+  const canVote = isActiveMember && !isOwn && isOpen;
+  const showResults = canViewPollResults(me.role);
+  const t = showResults ? (p.result ?? tally(p)) : undefined;
+  const counted = t ? t.yes + t.no : 0;
+  const totalVotes = t ? counted + t.na : 0;
+  const yesPct = t && counted ? Math.round((t.yes / counted) * 100) : 0;
+  const turnoutPct = eligibleCount && eligibleCount > 0 ? Math.min(100, Math.round((totalVotes / eligibleCount) * 100)) : 0;
+
+  const cast = () => {
+    if (!choice || !canVote) return;
+    const ok = act(
+      {type: 'vote', caseId: c.id, vote: choice},
+      {
+        text: myVote ? `Vote updated to ${VOTE_SHORT[choice]}` : `Vote recorded (${VOTE_SHORT[choice]})`,
+        tone: 'success',
+        uniqueId: `vote-${c.id}`,
+      },
+    );
+    if (ok) setEditing(false);
+  };
+
+  return (
+    <Card variant="group" padding={4}>
+      <VStack gap={3}>
+        {showHeader && (
+          <List>
+            <ListItem
+              href={`#/cases/${c.id}`}
+              startContent={
+                <Avatar
+                  src={photo(CATEGORY_PHOTO[c.category])}
+                  name={c.title}
+                  shape="rounded"
+                  size="md"
+                  tooltip={false}
+                />
+              }
+              label={<Text weight="semibold" textWrap="pretty">{c.title}</Text>}
+              description={
+                <Text type="supporting" color="secondary" hasTabularNumbers>
+                  #{c.no} · {inr(c.amount)}{applicant ? ` · ${applicant.name}` : ''}
+                </Text>
+              }
+              endContent={<Icon icon={TradeChevronRight} size="sm" color="secondary" />}
+            />
+          </List>
+        )}
+
+        {isOwn ? (
+          <Text type="supporting" color="secondary">
+            You cannot vote on your own case. Voting closes {date(p.endsAt)}.
+          </Text>
+        ) : !isActiveMember ? (
+          <Banner
+            status="info"
+            title="Only active members can vote"
+            description={`Members become active after ${activeAfter} continuous month${activeAfter === 1 ? '' : 's'} paid.`}
+            endContent={<Link href="#/me">Your membership</Link>}
+          />
+        ) : !isOpen ? (
+          <Text type="supporting" color="secondary">
+            Voting has ended. Results are visible to admins only.
+          </Text>
+        ) : myVote && !editing ? (
+          <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
+            <HStack gap={1.5} vAlign="center">
+              <Icon icon={BasicCheckCircle} size="md" color="success" />
+              <Text weight="semibold" color="success">
+                You voted {VOTE_SHORT[myVote]}
+              </Text>
+            </HStack>
+            <Button
+              label="Change"
+              variant="section-link"
+              size="md"
+              onClick={() => {
+                setChoice(myVote);
+                setEditing(true);
+              }}
+            />
+          </HStack>
+        ) : (
+          <VStack gap={3}>
+            <Text weight="semibold">Should the fund support this case?</Text>
+            <RadioList
+              label="Your vote"
+              isLabelHidden
+              value={choice}
+              onChange={(val) => setChoice(val as Vote)}
+            >
+              <RadioListItem value="yes" label={VOTE_LABELS.yes} />
+              <RadioListItem value="no" label={VOTE_LABELS.no} />
+              <RadioListItem value="na" label={VOTE_LABELS.na} />
+            </RadioList>
+            <Button
+              label={myVote ? 'Update vote' : 'Cast vote'}
+              variant="primary"
+              size="lg"
+              width="full"
+              isDisabled={!choice || choice === myVote}
+              onClick={cast}
+            />
+            <HStack gap={1.5} vAlign="center">
+              <Icon icon={AccountClock} size="xsm" color="secondary" />
+              <Text size="xsm" color="secondary" textWrap="pretty">
+                Closes {date(p.endsAt)} · You can change your vote until the poll closes.
+              </Text>
+            </HStack>
+          </VStack>
+        )}
+
+        {showResults && t && (
+          <VStack gap={2} paddingBlockStart={1}>
+            <Divider />
+            <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
+              <Text type="supporting" weight="semibold" hasTabularNumbers>
+                {yesPct}% Yes · {t.yes} yes, {t.no} no, {t.na} N/A
+              </Text>
+              {eligibleCount !== undefined && (
+                <Text size="xsm" color="secondary" hasTabularNumbers>
+                  {turnoutPct}% turnout ({totalVotes}/{eligibleCount})
+                </Text>
+              )}
+            </HStack>
+            <ProgressBar
+              label="Yes share of Yes + No votes"
+              isLabelHidden
+              value={yesPct}
+              max={100}
+              variant={yesPct > 50 ? 'success' : 'neutral'}
+              marks={[{value: 50, label: 'Pass line'}]}
+            />
+            <HStack gap={1} vAlign="center">
+              <Icon icon={AccountLock} size="xsm" color="secondary" />
+              <Text size="xsm" color="secondary">Visible to admins</Text>
+            </HStack>
+          </VStack>
+        )}
+      </VStack>
+    </Card>
+  );
+}
+
+/* ---------- adaptive sheet: C22 bottom sheet on phones, dialog elsewhere ---------- */
 
 export function ActionSheet({
   isOpen,
@@ -930,8 +1856,11 @@ export function ActionSheet({
   isSubmitDisabled,
   purpose = 'form',
   width = 480,
-  bottomSheetHeight = 'capped',
+  bottomSheetHeight = 'hug',
   errorMessage,
+  review,
+  success,
+  keepOpenOnSuccess = false,
   onSubmit,
   children,
 }: {
@@ -947,21 +1876,32 @@ export function ActionSheet({
   width?: number | string;
   bottomSheetHeight?: 'hug' | 'capped' | 'tall';
   errorMessage?: string;
+  review?: ReactNode;
+  success?: SuccessStateProps | null;
+  keepOpenOnSuccess?: boolean;
   onSubmit: () => boolean | Promise<boolean>;
   children: ReactNode;
 }) {
   const {isPhone, isVeryNarrow} = useMobileLayout();
   const [busy, setBusy] = useState(false);
   const formId = useId();
+  const pad = isVeryNarrow ? 3 : 4;
+
   const submit = async (e?: FormEvent) => {
     e?.preventDefault();
     if (busy || isSubmitDisabled) return;
     setBusy(true);
-    try { if (await onSubmit()) onClose(); } finally { setBusy(false); }
+    try {
+      const ok = await onSubmit();
+      if (ok && !keepOpenOnSuccess) onClose();
+    } finally {
+      setBusy(false);
+    }
   };
   const change = (open: boolean) => { if (!open && !busy) onClose(); };
   const body = (
     <VStack gap={4}>
+      {review}
       {errorMessage && <Banner status="error" title={errorMessage} />}
       {children}
     </VStack>
@@ -973,89 +1913,107 @@ export function ActionSheet({
         isOpen={isOpen}
         onOpenChange={change}
         label={title}
-        purpose={purpose}
+        purpose={success ? 'info' : purpose}
         height={bottomSheetHeight}
-        padding={isVeryNarrow ? 4 : 5}
+        padding={0}
       >
-        <form id={formId} onSubmit={submit} noValidate>
-          <VStack gap={4}>
-            <HStack gap={2} vAlign="start">
-              <StackItem size="fill">
-                <VStack gap={0.5}>
-                  <Heading level={2} textWrap="balance">{title}</Heading>
-                  {subtitle && <Text type="supporting" color="secondary" textWrap="pretty">{subtitle}</Text>}
-                </VStack>
-              </StackItem>
-              <IconButton
-                icon={<Icon icon={BasicClose} />}
-                label={`Close ${title}`}
-                variant="ghost"
-                size="md"
-                onClick={onClose}
-                isDisabled={busy}
-              />
-            </HStack>
-            <Divider isFullBleed />
-            {body}
-            <Divider isFullBleed />
-            <VStack gap={2} hAlign="stretch">
-              <Button
-                label={submitLabel}
-                variant={isDanger ? 'destructive' : 'primary'}
-                size="lg"
-                width="full"
-                type="submit"
-                isLoading={busy}
-                isDisabled={isSubmitDisabled}
-              />
-              <Button
-                label={cancelLabel}
-                variant="secondary"
-                size="lg"
-                width="full"
-                onClick={onClose}
-                isDisabled={busy}
-              />
-            </VStack>
+        {success ? (
+          <VStack padding={pad}>
+            <SuccessState {...success} />
           </VStack>
-        </form>
+        ) : (
+          <Layout
+            height="auto"
+            header={
+              <VStack gap={0.5} paddingInline={pad} paddingBlockStart={2} paddingBlockEnd={3}>
+                <HStack gap={2} vAlign="center" hAlign="between">
+                  <HStack width={92} hAlign="start">
+                    <Button
+                      label={cancelLabel}
+                      variant="ghost"
+                      size="md"
+                      onClick={onClose}
+                      isDisabled={busy}
+                    />
+                  </HStack>
+                  <StackItem size="fill">
+                    <Heading level={2} justify="center" textWrap="balance">{title}</Heading>
+                  </StackItem>
+                  <HStack width={92} hAlign="end" aria-hidden="true" />
+                </HStack>
+                {subtitle && (
+                  <Text size="xsm" color="secondary" justify="center" textWrap="pretty">
+                    {subtitle}
+                  </Text>
+                )}
+              </VStack>
+            }
+            content={
+              <LayoutContent padding={pad}>
+                <form id={formId} onSubmit={submit} noValidate>
+                  {body}
+                </form>
+              </LayoutContent>
+            }
+            footer={
+              <LayoutFooter hasDivider padding={pad}>
+                <VStack width="100%" hAlign="stretch">
+                  <Button
+                    label={submitLabel}
+                    variant={isDanger ? 'destructive' : 'primary'}
+                    size="lg"
+                    width="full"
+                    type="submit"
+                    form={formId}
+                    isLoading={busy}
+                    isDisabled={isSubmitDisabled}
+                  />
+                </VStack>
+              </LayoutFooter>
+            }
+          />
+        )}
       </BottomSheet>
     );
   }
   return (
-    <Dialog isOpen={isOpen} onOpenChange={change} purpose={purpose} width={width}>
-      <Layout
-        header={
-          <DialogHeader
-            title={title}
-            subtitle={subtitle}
-            onOpenChange={busy ? undefined : change}
-            hasDivider
-          />
-        }
-        content={
-          <LayoutContent>
-            <form id={formId} onSubmit={submit} noValidate>
-              {body}
-            </form>
-          </LayoutContent>
-        }
-        footer={
-          <LayoutFooter hasDivider>
-            <HStack gap={2} hAlign="end" wrap="wrap">
-              <Button label={cancelLabel} variant="secondary" onClick={onClose} isDisabled={busy} />
-              <Button
-                label={submitLabel}
-                variant={isDanger ? 'destructive' : 'primary'}
-                type="submit"
-                form={formId}
-                isLoading={busy}
-                isDisabled={isSubmitDisabled}
-              />
-            </HStack>
-          </LayoutFooter>
-        }
-      />
+    <Dialog isOpen={isOpen} onOpenChange={change} purpose={success ? 'info' : purpose} width={width}>
+      {success ? (
+        <Layout content={<LayoutContent><SuccessState {...success} /></LayoutContent>} />
+      ) : (
+        <Layout
+          header={
+            <DialogHeader
+              title={title}
+              subtitle={subtitle}
+              onOpenChange={busy ? undefined : change}
+              hasDivider
+            />
+          }
+          content={
+            <LayoutContent>
+              <form id={formId} onSubmit={submit} noValidate>
+                {body}
+              </form>
+            </LayoutContent>
+          }
+          footer={
+            <LayoutFooter hasDivider>
+              <HStack gap={2} hAlign="end" wrap="wrap">
+                <Button label={cancelLabel} variant="secondary" onClick={onClose} isDisabled={busy} />
+                <Button
+                  label={submitLabel}
+                  variant={isDanger ? 'destructive' : 'primary'}
+                  type="submit"
+                  form={formId}
+                  isLoading={busy}
+                  isDisabled={isSubmitDisabled}
+                />
+              </HStack>
+            </LayoutFooter>
+          }
+        />
+      )}
     </Dialog>
   );
 }

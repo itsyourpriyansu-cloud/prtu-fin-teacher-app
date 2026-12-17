@@ -18,10 +18,15 @@ import {Text} from '@astryxdesign/core/Text';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {Token} from '@astryxdesign/core/Token';
 import {Tooltip} from '@astryxdesign/core/Tooltip';
+import {MediaTheme} from '@astryxdesign/core/theme';
 import {
+  AccountAlertCircle,
   AccountCalendar,
+  AccountClock,
+  AccountQrcode,
   AccountUserPlus,
   AccountWallet1,
+  BasicCheck,
   BasicIphone1,
   CommunityBook,
   CurrencyRupee,
@@ -196,7 +201,7 @@ export function Members({db, me}: {db: DB; me: Member}) {
         subtitle="First subscription is due this month."
         submitLabel="Add member"
         width={520}
-        bottomSheetHeight="tall"
+        bottomSheetHeight="hug"
         onClose={() => setAdding(false)}
         onSubmit={submitAddMember}
       >
@@ -524,11 +529,94 @@ function mobileTileVariant(status: HeatmapCell['status']): CardVariant {
   return 'month-tile-empty';
 }
 
-function mobileTileDot(status: HeatmapCell['status']): 'success' | 'warning' | 'error' | 'neutral' {
-  if (status === 'paid') return 'success';
-  if (status === 'due') return 'warning';
-  if (status === 'missed') return 'error';
-  return 'neutral';
+/** C05 Signature PRTU Membership Card (dark wallet card for Me & MemberDetail). */
+export function MemberSignatureCard({
+  member,
+  st,
+  showQr,
+  onToggleQr,
+}: {
+  member: Member;
+  st: MemberStatus;
+  showQr?: boolean;
+  onToggleQr?: () => void;
+}) {
+  const [internalQr, setInternalQr] = useState(false);
+  const isQr = showQr ?? internalQr;
+  const toggleQr = onToggleQr ?? (() => setInternalQr((x) => !x));
+
+  const currentYear = Number(monthKey().slice(0, 4));
+  const paidThisYear = MONTHS_SHORT.reduce(
+    (n, _, idx) => n + (st.paid.has(`${currentYear}-${String(idx + 1).padStart(2, '0')}`) ? 1 : 0),
+    0,
+  );
+  const memberCode = `PRTU-${member.id.replace(/^m/i, '').padStart(4, '0')}`;
+  const statusLabel = st.active ? 'Active' : st.dues.length > 0 ? 'Due' : 'Inactive';
+  const statusVariant = st.active ? 'success' : st.dues.length > 0 ? 'warning' : 'neutral';
+
+  return (
+    <Card
+      variant="signature"
+      padding={5}
+      aria-label={`Membership card: ${member.name}, ${statusLabel}, ${paidThisYear} of 12 months paid in ${currentYear}`}
+    >
+      <MediaTheme mode="dark">
+        {isQr ? (
+          <VStack gap={3} hAlign="center">
+            <HStack width="100%" vAlign="center" hAlign="between">
+              <Text size="xsm" weight="semibold" color="secondary">PRTU MEMBER QR</Text>
+              <Button label="Show card" variant="ghost" size="sm" onClick={toggleQr} />
+            </HStack>
+            <Card variant="default" padding={4}>
+              <Icon icon={AccountQrcode} size="lg" color="primary" />
+            </Card>
+            <VStack gap={0.5} hAlign="center">
+              <Text weight="semibold" color="primary">{member.name}</Text>
+              <Text size="xsm" color="secondary" hasTabularNumbers>{memberCode} · Show this at PRTU meetings</Text>
+            </VStack>
+          </VStack>
+        ) : (
+          <VStack gap={3}>
+            <HStack gap={2} vAlign="center" hAlign="between">
+              <Text size="xsm" weight="semibold" color="secondary">PRTU MEMBER</Text>
+              <Token
+                size="sm"
+                color="on-card"
+                icon={<StatusDot variant={statusVariant} label={statusLabel} />}
+                label={statusLabel}
+              />
+            </HStack>
+
+            <VStack gap={0.5}>
+              <Heading level={2} color="primary" textWrap="balance">{member.name}</Heading>
+              <Text type="supporting" color="secondary" hasTabularNumbers>
+                {memberCode} · {ROLE_LABEL[member.role]}
+              </Text>
+              <Text type="supporting" color="secondary" textWrap="pretty">
+                {member.school} · {member.district}
+              </Text>
+            </VStack>
+
+            <VStack gap={1.5}>
+              <ProgressBar
+                label={`${paidThisYear} of 12 months paid in ${currentYear}`}
+                isLabelHidden
+                value={paidThisYear}
+                max={12}
+                variant={st.active ? 'success' : 'warning'}
+              />
+              <HStack gap={2} vAlign="center" hAlign="between">
+                <Text size="xsm" color="secondary" hasTabularNumbers>
+                  {paidThisYear} of 12 months paid {currentYear}
+                </Text>
+                <Button label="QR" variant="ghost" size="sm" icon={<Icon icon={AccountQrcode} size="sm" />} onClick={toggleQr} />
+              </HStack>
+            </VStack>
+          </VStack>
+        )}
+      </MediaTheme>
+    </Card>
+  );
 }
 
 export function MembershipCard({
@@ -537,12 +625,14 @@ export function MembershipCard({
   activeAfter = ACTIVE_AFTER,
   fee = FEE,
   onPay,
+  onSelectPaidMonth,
 }: {
   st: MemberStatus;
   joined: string;
   activeAfter?: number;
   fee?: number;
   onPay?: () => void;
+  onSelectPaidMonth?: (ym: string) => void;
 }) {
   const {isPhone, isVeryNarrow, isLargeText} = useMobileLayout();
   const [range, setRange] = useState<'3y' | '1y'>('3y');
@@ -550,9 +640,11 @@ export function MembershipCard({
 
   const nowKey = monthKey();
   const currentYear = Number(nowKey.slice(0, 4));
+  const joinedYear = Number(joined.slice(0, 4)) || currentYear;
+  const yearChoices = [currentYear - 2, currentYear - 1, currentYear].filter((y) => y >= joinedYear);
+  const availableYears = yearChoices.length > 0 ? yearChoices : [currentYear];
   const [mobileYear, setMobileYear] = useState<number>(currentYear);
-  const yearChoices = [currentYear - 2, currentYear - 1, currentYear];
-  const years = isPhone ? [mobileYear] : range === '3y' ? yearChoices : [currentYear];
+  const years = isPhone ? [availableYears.includes(mobileYear) ? mobileYear : currentYear] : range === '3y' ? [currentYear - 2, currentYear - 1, currentYear] : [currentYear];
 
   // Compute running consecutive streak up to every month so GitHub-style emerald intensity deepens along unbroken streaks
   const streakAt = (key: string) => {
@@ -629,20 +721,21 @@ export function MembershipCard({
           )}
         </HStack>
 
-        {isPhone && (
+        {isPhone && availableYears.length > 1 && (
           <SegmentedControl
             label="Select year"
-            value={String(mobileYear)}
+            size="lg"
+            value={String(years[0])}
             onChange={(v) => { setMobileYear(Number(v)); setSelectedKey(null); }}
             layout="fill"
           >
-            {yearChoices.map((y) => (
+            {availableYears.map((y) => (
               <SegmentedControlItem key={y} value={String(y)} label={String(y)} />
             ))}
           </SegmentedControl>
         )}
 
-        {!st.active && (
+        {!isPhone && !st.active && (
           <ProgressBar
             label="Progress toward active status"
             isLabelHidden
@@ -656,6 +749,24 @@ export function MembershipCard({
 
         {isPhone ? (
           <VStack gap={3}>
+            <VStack gap={1.5}>
+              <HStack gap={2} vAlign="center" hAlign="between">
+                <Text type="supporting" color="secondary">Months paid in {years[0]}</Text>
+                <Text type="supporting" weight="semibold" hasTabularNumbers>{paidCount} / 12</Text>
+              </HStack>
+              <ProgressBar
+                label={`Months paid in ${years[0]}`}
+                isLabelHidden
+                value={paidCount}
+                max={12}
+                variant={st.dues.length > 0 ? 'warning' : 'success'}
+              />
+              {st.dues.length > 0 && (
+                <Text size="xsm" color="warning" hasTabularNumbers>
+                  {st.dues.length} month{st.dues.length === 1 ? '' : 's'} due · {inr(st.dues.length * fee)}
+                </Text>
+              )}
+            </VStack>
             <Grid columns={isVeryNarrow || isLargeText ? 3 : 4} gap={2}>
               {rows[0].cells.map((cell, idx) => {
                 const isSelected = selectedKey === cell.key;
@@ -664,6 +775,27 @@ export function MembershipCard({
                   : cell.status === 'due' ? 'Due'
                   : cell.status === 'missed' ? 'Missed'
                   : '—';
+                const statusGlyph =
+                  cell.status === 'paid' ? BasicCheck
+                  : cell.status === 'due' ? AccountClock
+                  : cell.status === 'missed' ? AccountAlertCircle
+                  : undefined;
+                const statusTextColor =
+                  cell.status === 'paid' ? 'success'
+                  : cell.status === 'due' ? 'warning'
+                  : cell.status === 'missed' ? 'error'
+                  : 'secondary';
+                const handleCellTap = () => {
+                  if (cell.status === 'paid' && onSelectPaidMonth) {
+                    onSelectPaidMonth(cell.key);
+                    return;
+                  }
+                  if ((cell.status === 'due' || cell.status === 'missed') && onPay) {
+                    onPay();
+                    return;
+                  }
+                  setSelectedKey(isSelected ? null : cell.key);
+                };
                 return (
                   <ClickableCard
                     key={cell.key}
@@ -671,23 +803,19 @@ export function MembershipCard({
                     variant={mobileTileVariant(cell.status)}
                     elevation={isSelected ? 'med' : 'none'}
                     padding={2}
-                    onClick={() => setSelectedKey(isSelected ? null : cell.key)}
+                    onClick={handleCellTap}
                   >
-                    <VStack gap={0.5} hAlign="center" vAlign="center">
-                      <Text weight="semibold" textWrap="nowrap">{MONTHS_SHORT[idx]}</Text>
-                      <HStack gap={1} vAlign="center">
-                        <StatusDot variant={mobileTileDot(cell.status)} label={statusWord} />
-                        <Text size="xsm" color="secondary" textWrap="nowrap">{statusWord}</Text>
+                    <VStack gap={0.5} hAlign="center" vAlign="center" height="100%">
+                      <Text size="sm" weight="semibold" textWrap="nowrap">{MONTHS_SHORT[idx]}</Text>
+                      <HStack gap={0.5} vAlign="center">
+                        {statusGlyph && <Icon icon={statusGlyph} size="xsm" color={statusTextColor} />}
+                        <Text size="xsm" color={statusTextColor} textWrap="nowrap">{statusWord}</Text>
                       </HStack>
                     </VStack>
                   </ClickableCard>
                 );
               })}
             </Grid>
-            <Text type="supporting" color="secondary" textWrap="pretty">
-              {eligibleCount > 0 ? `${Math.round((paidCount / eligibleCount) * 100)}% consistency in ${mobileYear} · ` : ''}
-              Tap any month to see details
-            </Text>
           </VStack>
         ) : (
           <Card variant="muted" padding={4}>
@@ -843,7 +971,7 @@ export function PaySheet({isOpen, onClose, member, dues, fee = FEE, isSelf}: {is
       subtitle={`${inr(fee)} per month · ${sel.length} of ${dues.length} due month${dues.length === 1 ? '' : 's'} selected.`}
       submitLabel={sel.length ? `${isSelf ? 'Pay' : 'Record'} ${inr(sel.length * fee)}` : 'Select at least 1 month'}
       isSubmitDisabled={sel.length === 0}
-      bottomSheetHeight="tall"
+      bottomSheetHeight="hug"
       onClose={done}
       onSubmit={submitPay}
     >
