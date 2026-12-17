@@ -17,7 +17,16 @@ import {StatusDot} from '@astryxdesign/core/StatusDot';
 import {Switch} from '@astryxdesign/core/Switch';
 import {Text} from '@astryxdesign/core/Text';
 import {Token} from '@astryxdesign/core/Token';
-import {ArrowPathIcon, ArrowRightStartOnRectangleIcon, ChevronRightIcon, Cog6ToothIcon, ComputerDesktopIcon, MoonIcon, SunIcon, WalletIcon} from '@heroicons/react/24/outline';
+import {
+  AccountSettings,
+  BasicLight,
+  BasicLogout,
+  BasicMonitor,
+  BasicMoon,
+  CurrencyCoinRupee,
+  TradeChevronRight,
+  TradeRefresh,
+} from 'finicon';
 import {DEMO_OTP, formatPhone} from '../demoConfig';
 import {DEFAULT_SETTINGS, getSettings, inr, monthLabel} from '../domain';
 import {act, derive, resetDemo, setTextScale, setThemeMode, signIn, signOut, toast, updateNotificationPrefs, useStore} from '../store';
@@ -45,7 +54,7 @@ export function Me({db, me}: {db: DB; me: Member}) {
         joinedLabel={monthLabel(me.joined)}
       />
 
-      <Card variant={st.dues.length > 0 ? 'yellow' : 'green'} padding={isPhone ? 4 : 5} elevation="low">
+      <Card variant={st.dues.length > 0 ? 'orange' : 'green'} padding={isPhone ? 4 : 5} elevation="low">
         {isPhone ? (
           <VStack gap={3} hAlign="stretch">
             <VStack gap={0.5}>
@@ -58,7 +67,7 @@ export function Me({db, me}: {db: DB; me: Member}) {
               </Text>
             </VStack>
             {st.dues.length > 0 ? (
-              <Button label="Pay now" variant="primary" size="lg" width="full" icon={<Icon icon={WalletIcon} />} onClick={() => setPaying(true)} />
+              <Button label="Pay now" variant="primary" size="lg" width="full" icon={<Icon icon={CurrencyCoinRupee} />} onClick={() => setPaying(true)} />
             ) : (
               <HStack gap={1.5} vAlign="center">
                 <StatusDot variant="success" label="Up to date" />
@@ -80,7 +89,7 @@ export function Me({db, me}: {db: DB; me: Member}) {
               </VStack>
             </StackItem>
             {st.dues.length > 0 ? (
-              <Button label="Pay now" variant="primary" size="lg" icon={<Icon icon={WalletIcon} />} onClick={() => setPaying(true)} />
+              <Button label="Pay now" variant="primary" size="lg" icon={<Icon icon={CurrencyCoinRupee} />} onClick={() => setPaying(true)} />
             ) : (
               <HStack gap={1.5} vAlign="center">
                 <StatusDot variant="success" label="Up to date" />
@@ -129,9 +138,9 @@ export function Me({db, me}: {db: DB; me: Member}) {
                 onChange={(m) => setThemeMode(m as ThemeMode)}
                 layout="fill"
               >
-                <SegmentedControlItem value="light" label="Light" icon={<Icon icon={SunIcon} />} />
-                <SegmentedControlItem value="dark" label="Dark" icon={<Icon icon={MoonIcon} />} />
-                <SegmentedControlItem value="system" label="System" icon={<Icon icon={ComputerDesktopIcon} />} />
+                <SegmentedControlItem value="light" label="Light" icon={<Icon icon={BasicLight} />} />
+                <SegmentedControlItem value="dark" label="Dark" icon={<Icon icon={BasicMoon} />} />
+                <SegmentedControlItem value="system" label="System" icon={<Icon icon={BasicMonitor} />} />
               </SegmentedControl>
             </VStack>
             {isPhone && (
@@ -220,7 +229,7 @@ export function Me({db, me}: {db: DB; me: Member}) {
                 <Text type="supporting" color="secondary">Admin controls for subscription, eligibility, case caps, and voting</Text>
               </VStack>
             </StackItem>
-            <Button label="Edit" variant="secondary" icon={<Icon icon={Cog6ToothIcon} />} onClick={() => setEditingSettings(true)} />
+            <Button label="Edit" variant="secondary" icon={<Icon icon={AccountSettings} />} onClick={() => setEditingSettings(true)} />
           </HStack>
           <Card padding={isPhone ? 4 : 5}>
             <MetadataList label={{position: isPhone ? 'top' : 'start'}}>
@@ -277,7 +286,7 @@ export function Me({db, me}: {db: DB; me: Member}) {
                             isCurrent ? (
                               <Token size="sm" color="blue" label="Current" />
                             ) : (
-                              <Icon icon={ChevronRightIcon} size="sm" color="secondary" />
+                              <Icon icon={TradeChevronRight} size="sm" color="secondary" />
                             )
                           }
                           onClick={
@@ -329,7 +338,7 @@ export function Me({db, me}: {db: DB; me: Member}) {
                         isCurrent ? (
                           <Token size="sm" color="blue" label="Current" />
                         ) : (
-                          <Icon icon={ChevronRightIcon} size="sm" color="secondary" />
+                          <Icon icon={TradeChevronRight} size="sm" color="secondary" />
                         )
                       }
                       onClick={
@@ -349,8 +358,8 @@ export function Me({db, me}: {db: DB; me: Member}) {
         )}
 
         <VStack gap={2} hAlign="stretch">
-          <Button label="Sign out (Phone + OTP screen)" variant="secondary" size={isPhone ? 'lg' : 'md'} width={isPhone ? 'full' : undefined} icon={<Icon icon={ArrowRightStartOnRectangleIcon} />} onClick={signOut} />
-          <Button label="Reset demo data" variant="ghost" size={isPhone ? 'lg' : 'md'} width={isPhone ? 'full' : undefined} icon={<Icon icon={ArrowPathIcon} />} onClick={() => setResetting(true)} />
+          <Button label="Sign out (Phone + OTP screen)" variant="secondary" size={isPhone ? 'lg' : 'md'} width={isPhone ? 'full' : undefined} icon={<Icon icon={BasicLogout} />} onClick={signOut} />
+          <Button label="Reset demo data" variant="ghost" size={isPhone ? 'lg' : 'md'} width={isPhone ? 'full' : undefined} icon={<Icon icon={TradeRefresh} />} onClick={() => setResetting(true)} />
         </VStack>
       </VStack>
 

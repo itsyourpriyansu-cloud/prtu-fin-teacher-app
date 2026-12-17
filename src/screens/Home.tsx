@@ -7,29 +7,30 @@ import {Divider} from '@astryxdesign/core/Divider';
 import {EmptyState} from '@astryxdesign/core/EmptyState';
 import {Grid} from '@astryxdesign/core/Grid';
 import {Heading} from '@astryxdesign/core/Heading';
-import {Icon} from '@astryxdesign/core/Icon';
+import {Icon, type IconType} from '@astryxdesign/core/Icon';
 import {HStack, StackItem, VStack} from '@astryxdesign/core/Layout';
 import {Link} from '@astryxdesign/core/Link';
 import {List, ListItem} from '@astryxdesign/core/List';
 import {ProgressBar} from '@astryxdesign/core/ProgressBar';
 import {StatusDot} from '@astryxdesign/core/StatusDot';
 import {Text} from '@astryxdesign/core/Text';
-import {Token, type TokenColor} from '@astryxdesign/core/Token';
+import {Token} from '@astryxdesign/core/Token';
 import {
-  BanknotesIcon,
-  CameraIcon,
-  CheckBadgeIcon,
-  CheckCircleIcon,
-  CheckIcon,
-  ChevronRightIcon,
-  ClipboardDocumentCheckIcon,
-  DocumentArrowUpIcon,
-  HandThumbDownIcon,
-  HandThumbUpIcon,
-  LockClosedIcon,
-  PlusIcon,
-  WalletIcon,
-} from '@heroicons/react/24/outline';
+  AccountLock,
+  BasicAdd,
+  BasicCheck,
+  BasicCheckCircle,
+  BasicImageUpload,
+  CommunityClipboardCheck,
+  CommunityClipboardClock,
+  CommunityHeart,
+  CommunityThumbDown,
+  CommunityThumbUp,
+  CurrencyCoinRupee,
+  FundScale,
+  FundSupportMoney,
+  TradeChevronRight,
+} from 'finicon';
 import {LedgerRow, TransactionReceiptSheet} from './Ledger';
 import {PaySheet} from './Members';
 import {canViewPollResults, CATEGORY_LABEL, getSettings, inr, lastPoll, monthKey, tally, tasksFor, type TaskKind} from '../domain';
@@ -39,15 +40,15 @@ import type {Case, DB, LedgerEntry, Member, Vote} from '../types';
 
 const VOTE_LABEL: Record<Vote, string> = {yes: 'Yes', no: 'No', na: 'N/A'};
 
-const TASK_STYLE: Record<TaskKind, {color: TokenColor; icon: typeof WalletIcon; context: string}> = {
-  dues: {color: 'orange', icon: WalletIcon, context: 'Monthly subscription'},
-  vote: {color: 'blue', icon: HandThumbUpIcon, context: 'Open poll'},
-  approve: {color: 'purple', icon: CheckBadgeIcon, context: 'New request'},
-  sanction: {color: 'purple', icon: CheckBadgeIcon, context: 'Awaiting sanction'},
-  review: {color: 'orange', icon: ClipboardDocumentCheckIcon, context: 'Poll not passed'},
-  evidence: {color: 'red', icon: DocumentArrowUpIcon, context: 'Evidence needed'},
-  disburse: {color: 'green', icon: BanknotesIcon, context: 'Ready to disburse'},
-  handover: {color: 'teal', icon: CameraIcon, context: 'Ready for handover'},
+const TASK_STYLE: Record<TaskKind, {icon: IconType; context: string}> = {
+  dues: {icon: CurrencyCoinRupee, context: 'Monthly subscription'},
+  vote: {icon: CommunityThumbUp, context: 'Open poll'},
+  approve: {icon: CommunityClipboardCheck, context: 'New request'},
+  sanction: {icon: FundScale, context: 'Awaiting sanction'},
+  review: {icon: CommunityClipboardClock, context: 'Poll not passed'},
+  evidence: {icon: BasicImageUpload, context: 'Evidence needed'},
+  disburse: {icon: FundSupportMoney, context: 'Ready to disburse'},
+  handover: {icon: CommunityHeart, context: 'Ready for handover'},
 };
 
 export function Home({db, me}: {db: DB; me: Member}) {
@@ -71,7 +72,7 @@ export function Home({db, me}: {db: DB; me: Member}) {
   const streakPct = Math.min(100, Math.round((st.streak / Math.max(1, cfg.activeAfter)) * 100));
   const recent = db.ledger.slice(-4).reverse();
   const hasOpenCase = db.cases.some((c) => c.memberId === me.id && c.status !== 'closed');
-  const chevron = <Icon icon={ChevronRightIcon} size="sm" color="secondary" />;
+  const chevron = <Icon icon={TradeChevronRight} size="sm" color="secondary" />;
 
   const quickAction =
     st.dues.length > 0 ? (
@@ -80,7 +81,7 @@ export function Home({db, me}: {db: DB; me: Member}) {
         variant="primary"
         size={isPhone ? 'lg' : 'md'}
         width={isPhone ? 'full' : undefined}
-        icon={<Icon icon={WalletIcon} />}
+        icon={<Icon icon={CurrencyCoinRupee} />}
         onClick={() => setPaying(true)}
       />
     ) : st.active && !hasOpenCase ? (
@@ -89,7 +90,7 @@ export function Home({db, me}: {db: DB; me: Member}) {
         variant="primary"
         size={isPhone ? 'lg' : 'md'}
         width={isPhone ? 'full' : undefined}
-        icon={<Icon icon={PlusIcon} />}
+        icon={<Icon icon={BasicAdd} />}
         href="#/cases/new"
       />
     ) : undefined;
@@ -219,9 +220,9 @@ export function Home({db, me}: {db: DB; me: Member}) {
                       applicant ? (
                         <MemberAvatar id={applicant.id} name={applicant.name} size="md" tooltip={false} />
                       ) : (
-                        <Card variant={isDues ? 'yellow' : 'muted'} width={40} height={40} padding={0}>
+                        <Card variant="icon-plate-warning" width={40} height={40} padding={0}>
                           <HStack width="100%" height="100%" hAlign="center" vAlign="center">
-                            <Icon icon={meta.icon} size="sm" color={isDues ? 'warning' : 'accent'} />
+                            <Icon icon={meta.icon} size="sm" color="inherit" />
                           </HStack>
                         </Card>
                       )
@@ -242,7 +243,7 @@ export function Home({db, me}: {db: DB; me: Member}) {
                           <HStack gap={2} vAlign="center" wrap="wrap">
                             <Token
                               size="sm"
-                              color={meta.color}
+                              color="orange"
                               icon={<Icon icon={meta.icon} size="xsm" color="inherit" />}
                               label={t.cta}
                             />
@@ -268,7 +269,7 @@ export function Home({db, me}: {db: DB; me: Member}) {
                             )}
                             <Token
                               size="sm"
-                              color={meta.color}
+                              color="orange"
                               icon={<Icon icon={meta.icon} size="xsm" color="inherit" />}
                               label={t.cta}
                             />
@@ -313,7 +314,7 @@ export function Home({db, me}: {db: DB; me: Member}) {
           <Card padding={5}>
             <EmptyState
               isCompact
-              icon={<Icon icon={CheckCircleIcon} size="md" color="success" />}
+              icon={<Icon icon={BasicCheckCircle} size="md" color="success" />}
               title="No open polls"
               description="New requests appear here once approved for voting."
             />
@@ -415,7 +416,7 @@ function GPayPollCard({
             }
             endContent={
               isPhone ? (
-                <Icon icon={ChevronRightIcon} size="sm" color="secondary" />
+                <Icon icon={TradeChevronRight} size="sm" color="secondary" />
               ) : (
                 <HStack gap={1.5} vAlign="center">
                   <VStack gap={0} hAlign="end">
@@ -426,7 +427,7 @@ function GPayPollCard({
                       Ends {ago(p.endsAt)}
                     </Text>
                   </VStack>
-                  <Icon icon={ChevronRightIcon} size="sm" color="secondary" />
+                  <Icon icon={TradeChevronRight} size="sm" color="secondary" />
                 </HStack>
               )
             }
@@ -452,7 +453,7 @@ function GPayPollCard({
                 <HStack gap={2} vAlign="center">
                   {myVote && (
                     <HStack gap={1} vAlign="center">
-                      <Icon icon={CheckCircleIcon} size="xsm" color="success" />
+                      <Icon icon={BasicCheckCircle} size="xsm" color="success" />
                       <Text type="supporting" color="accent" weight="medium">
                         Voted {VOTE_LABEL[myVote]}
                       </Text>
@@ -460,8 +461,8 @@ function GPayPollCard({
                   )}
                   <Token
                     size="sm"
-                    color="purple"
-                    icon={<Icon icon={LockClosedIcon} size="xsm" color="inherit" />}
+                    color="gray"
+                    icon={<Icon icon={AccountLock} size="xsm" color="inherit" />}
                     label="Admin only"
                   />
                 </HStack>
@@ -484,7 +485,7 @@ function GPayPollCard({
               </HStack>
               {myVote && (
                 <HStack gap={1} vAlign="center">
-                  <Icon icon={CheckCircleIcon} size="xsm" color="success" />
+                  <Icon icon={BasicCheckCircle} size="xsm" color="success" />
                   <Text type="supporting" color="accent" weight="medium">
                     Voted {VOTE_LABEL[myVote]}
                   </Text>
@@ -505,7 +506,7 @@ function GPayPollCard({
                   size={isPhone ? 'md' : 'sm'}
                   width="full"
                   variant={myVote === 'yes' ? 'primary' : 'secondary'}
-                  icon={<Icon icon={myVote === 'yes' ? CheckIcon : HandThumbUpIcon} size="xsm" />}
+                  icon={<Icon icon={myVote === 'yes' ? BasicCheck : CommunityThumbUp} size="xsm" />}
                   aria-pressed={myVote === 'yes'}
                   onClick={() => castVote('yes')}
                 />
@@ -513,8 +514,8 @@ function GPayPollCard({
                   label="No"
                   size={isPhone ? 'md' : 'sm'}
                   width="full"
-                  variant={myVote === 'no' ? 'destructive' : 'secondary'}
-                  icon={<Icon icon={myVote === 'no' ? CheckIcon : HandThumbDownIcon} size="xsm" />}
+                  variant={myVote === 'no' ? 'primary' : 'secondary'}
+                  icon={<Icon icon={myVote === 'no' ? BasicCheck : CommunityThumbDown} size="xsm" />}
                   aria-pressed={myVote === 'no'}
                   onClick={() => castVote('no')}
                 />
@@ -523,7 +524,7 @@ function GPayPollCard({
                   size={isPhone ? 'md' : 'sm'}
                   width="full"
                   variant={myVote === 'na' ? 'primary' : 'secondary'}
-                  icon={myVote === 'na' ? <Icon icon={CheckIcon} size="xsm" /> : undefined}
+                  icon={myVote === 'na' ? <Icon icon={BasicCheck} size="xsm" /> : undefined}
                   aria-pressed={myVote === 'na'}
                   onClick={() => castVote('na')}
                 />

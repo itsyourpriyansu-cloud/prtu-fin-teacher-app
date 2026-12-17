@@ -342,6 +342,15 @@ export const prtuTheme = {
         "fontFamily": "var(--font-family-heading)",
         "fontSize": "var(--text-display-3-size)",
         "lineHeight": "var(--text-display-3-leading)"
+      },
+      "color:success": {
+        "color": "var(--color-text-success)"
+      },
+      "color:warning": {
+        "color": "var(--color-text-warning)"
+      },
+      "color:error": {
+        "color": "var(--color-text-error)"
       }
     },
     "item": {

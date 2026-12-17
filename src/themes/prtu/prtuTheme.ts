@@ -678,6 +678,17 @@ export const prtuTheme = defineTheme({
         color: 'var(--color-background-card)',
       },
     },
+    text: {
+      'color:success': {
+        color: 'var(--color-text-success)',
+      },
+      'color:warning': {
+        color: 'var(--color-text-warning)',
+      },
+      'color:error': {
+        color: 'var(--color-text-error)',
+      },
+    },
     token: {
       base: {
         borderRadius: '9999px',

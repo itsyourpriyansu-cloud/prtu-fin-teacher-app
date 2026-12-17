@@ -19,15 +19,15 @@ import {SegmentedControl, SegmentedControlItem} from '@astryxdesign/core/Segment
 import {Selector} from '@astryxdesign/core/Selector';
 import {Text} from '@astryxdesign/core/Text';
 import {TextInput} from '@astryxdesign/core/TextInput';
-import {Token, type TokenColor} from '@astryxdesign/core/Token';
+import {Token} from '@astryxdesign/core/Token';
 import {
-  ArrowDownLeftIcon,
-  ArrowDownTrayIcon,
-  ArrowUpRightIcon,
-  CheckCircleIcon,
-  ClipboardDocumentIcon,
-  XMarkIcon,
-} from '@heroicons/react/24/outline';
+  BasicCheckCircle,
+  BasicClose,
+  BasicCopy,
+  BasicDownload,
+  TradeImportArrowDown,
+  TradeImportArrowUp,
+} from 'finicon';
 import {addMonths, inr, monthKey} from '../domain';
 import {derive, toast} from '../store';
 import {CATEGORY_PHOTO, date, DualLineChartCard, LogoMark, MemberAvatar, monthlyCashflowSeries, PageTitle, photo, TreasuryBento, useMobileLayout} from '../ui';
@@ -49,15 +49,6 @@ const MODE_FILTER_OPTIONS = [
   {value: 'IMPS', label: 'IMPS'},
   {value: 'Bank transfer', label: 'Bank transfer'},
 ];
-
-const MODE_COLOR: Record<string, TokenColor> = {
-  UPI: 'purple',
-  IMPS: 'blue',
-  'Bank transfer': 'teal',
-  Cash: 'orange',
-  Cheque: 'cyan',
-  Corpus: 'blue',
-};
 
 function detectPaymentMode(e: LedgerEntry): string {
   if (e.type === 'opening') return 'Corpus';
@@ -201,7 +192,7 @@ export function Ledger({db}: {db: DB}) {
             variant="secondary"
             size={isPhone ? 'lg' : 'md'}
             width={isPhone ? 'full' : undefined}
-            icon={<Icon icon={ArrowDownTrayIcon} />}
+            icon={<Icon icon={BasicDownload} />}
             isDisabled={rows.length === 0}
             onClick={exportCsv}
           />
@@ -333,8 +324,8 @@ export function Ledger({db}: {db: DB}) {
         ) : (
           <HStack gap={2} wrap="wrap" vAlign="center">
             <Token size="sm" label="All time" color={period === 'all' ? 'blue' : 'default'} onClick={() => { setPeriod('all'); setLimit(40); }} />
-            <Token size="sm" label="This month" color={period === 'month' ? 'green' : 'default'} onClick={() => { setPeriod('month'); setLimit(40); }} />
-            <Token size="sm" label="Last 3 months" color={period === 'quarter' ? 'purple' : 'default'} onClick={() => { setPeriod('quarter'); setLimit(40); }} />
+            <Token size="sm" label="This month" color={period === 'month' ? 'blue' : 'default'} onClick={() => { setPeriod('month'); setLimit(40); }} />
+            <Token size="sm" label="Last 3 months" color={period === 'quarter' ? 'blue' : 'default'} onClick={() => { setPeriod('quarter'); setLimit(40); }} />
             <Divider orientation="vertical" />
             {(['UPI', 'IMPS', 'Bank transfer'] as const).map((m) => {
               const active = modeFilter === m;
@@ -343,7 +334,7 @@ export function Ledger({db}: {db: DB}) {
                   key={m}
                   size="sm"
                   label={m}
-                  color={active ? MODE_COLOR[m] : 'default'}
+                  color={active ? 'blue' : 'default'}
                   onClick={() => { setModeFilter(active ? 'all' : m); setLimit(40); }}
                   onRemove={active ? () => { setModeFilter('all'); setLimit(40); } : undefined}
                 />
@@ -379,15 +370,15 @@ export function Ledger({db}: {db: DB}) {
                         <Token
                           size="sm"
                           color="green"
-                          icon={<Icon icon={ArrowDownLeftIcon} size="xsm" color="inherit" />}
+                          icon={<Icon icon={TradeImportArrowDown} size="xsm" color="inherit" />}
                           label={`+${inr(g.credit)}`}
                         />
                       )}
                       {g.debit > 0 && (
                         <Token
                           size="sm"
-                          color="red"
-                          icon={<Icon icon={ArrowUpRightIcon} size="xsm" color="inherit" />}
+                          color="gray"
+                          icon={<Icon icon={TradeImportArrowUp} size="xsm" color="inherit" />}
                           label={`−${inr(g.debit)}`}
                         />
                       )}
@@ -466,17 +457,16 @@ export function LedgerRow({
       align={isPhone ? 'start' : 'center'}
       label={<Text weight="semibold" textWrap="pretty">{titleText}</Text>}
       description={
-        <HStack gap={1.5} vAlign="center" wrap="wrap">
-          <Text type="supporting" color="secondary" textWrap={isPhone ? 'pretty' : 'nowrap'}>{when}</Text>
-          <Token size="sm" color={MODE_COLOR[mode] ?? 'default'} label={mode} />
-        </HStack>
+        <Text type="supporting" color="secondary" textWrap={isPhone ? 'pretty' : 'nowrap'}>
+          {when} · {mode}
+        </Text>
       }
       startContent={start}
       endContent={
         <VStack gap={0.5} hAlign="end">
           <HStack gap={1} vAlign="center">
-            <Icon icon={isOut ? ArrowUpRightIcon : ArrowDownLeftIcon} size="xsm" color={isOut ? 'error' : 'success'} />
-            <Text weight="bold" color={isOut ? 'primary' : 'accent'} hasTabularNumbers textWrap="nowrap">
+            <Icon icon={isOut ? TradeImportArrowUp : TradeImportArrowDown} size="xsm" color={isOut ? 'secondary' : 'success'} />
+            <Text weight="bold" color={isOut ? 'primary' : 'success'} hasTabularNumbers textWrap="nowrap">
               {isOut ? '−' : '+'}{inr(Math.abs(e.amount))}
             </Text>
           </HStack>
@@ -531,9 +521,9 @@ export function TransactionReceiptSheet({
 
   const receiptBody = (
     <VStack gap={4}>
-      <Card variant={isOut ? 'blue' : 'green'} padding={5}>
+      <Card variant={isOut ? 'muted' : 'green'} padding={5}>
         <VStack gap={2} hAlign="center">
-          <Icon icon={CheckCircleIcon} size="lg" color={isOut ? 'accent' : 'success'} />
+          <Icon icon={BasicCheckCircle} size="lg" color={isOut ? 'secondary' : 'success'} />
           <Text type="supporting" color="secondary">
             {isOut ? 'Welfare support disbursed' : entry.type === 'opening' ? 'Opening corpus verified' : 'Subscription received'}
           </Text>
@@ -541,7 +531,7 @@ export function TransactionReceiptSheet({
             {isOut ? '−' : '+'}{inr(Math.abs(entry.amount))}
           </Text>
           <HStack gap={2} vAlign="center" wrap="wrap">
-            <Token size="sm" color={MODE_COLOR[mode] ?? 'default'} label={mode} />
+            <Token size="sm" color="gray" label={mode} />
             <Text type="supporting" color="secondary">{fullTimestamp}</Text>
           </HStack>
         </VStack>
@@ -567,7 +557,7 @@ export function TransactionReceiptSheet({
                   tooltip="Copy UTR"
                   variant="ghost"
                   size="sm"
-                  icon={<Icon icon={ClipboardDocumentIcon} />}
+                  icon={<Icon icon={BasicCopy} />}
                   onClick={copyRef}
                 />
               </HStack>
@@ -604,7 +594,7 @@ export function TransactionReceiptSheet({
             <StackItem size="fill">
               <Heading level={2}>Transaction receipt</Heading>
             </StackItem>
-            <IconButton label="Close receipt" variant="ghost" size="md" icon={<Icon icon={XMarkIcon} />} onClick={onClose} />
+            <IconButton label="Close receipt" variant="ghost" size="md" icon={<Icon icon={BasicClose} />} onClick={onClose} />
           </HStack>
           <Divider isFullBleed />
           {receiptBody}

@@ -16,7 +16,6 @@
     "@astryxdesign/cli": "^0.7.24",
     "@astryxdesign/core": "^0.7.24",
     "@astryxdesign/theme-neutral": "^0.7.24",
-    "@heroicons/react": "^2.2.0",
     "@stylexjs/stylex": "^0.19.2",
     "finicon": "^1.0.12",
     "react": "^19.3.1",

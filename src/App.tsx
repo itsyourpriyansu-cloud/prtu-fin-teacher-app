@@ -25,27 +25,24 @@ import {useMediaQuery} from '@astryxdesign/core/hooks';
 import {useTheme} from '@astryxdesign/core/theme';
 import {useToast} from '@astryxdesign/core/Toast';
 import {
-  BanknotesIcon,
-  BellAlertIcon,
-  BellIcon,
-  CheckCircleIcon,
-  ChevronRightIcon,
-  DocumentTextIcon,
-  ExclamationTriangleIcon,
-  HandThumbUpIcon,
-  HomeIcon,
-  InboxStackIcon,
-  InformationCircleIcon,
-  MoonIcon,
-  SunIcon,
-  UserCircleIcon,
-  UserGroupIcon,
-  WalletIcon,
-  XCircleIcon,
-} from '@heroicons/react/24/outline';
-import {
-  BanknotesIcon as BanknotesSolid, HomeIcon as HomeSolid, InboxStackIcon as InboxSolid, UserCircleIcon as UserSolid, UserGroupIcon as GroupSolid,
-} from '@heroicons/react/24/solid';
+  AccountAlertTriangle,
+  AccountInformationCircle,
+  AccountNotification1,
+  AccountNotification2,
+  AccountUserCircle,
+  AccountUsers2,
+  BasicCancelContained,
+  BasicCheckCircle,
+  BasicHome,
+  BasicLight,
+  BasicMoon,
+  CommunityFileText,
+  CommunityFiles,
+  CommunityThumbUp,
+  CurrencyCoinRupee,
+  FundReceiptLines,
+  TradeChevronRight,
+} from 'finicon';
 import {notificationsFor, ROLE_LABEL, tasksFor} from './domain';
 import {
   derive,
@@ -92,11 +89,11 @@ const usePath = () => {
 };
 
 const NAV = [
-  {key: 'home', href: '#/', label: 'Home', icon: HomeIcon, solid: HomeSolid},
-  {key: 'cases', href: '#/cases', label: 'Cases', icon: InboxStackIcon, solid: InboxSolid},
-  {key: 'ledger', href: '#/ledger', label: 'Ledger', icon: BanknotesIcon, solid: BanknotesSolid},
-  {key: 'members', href: '#/members', label: 'Members', icon: UserGroupIcon, solid: GroupSolid},
-  {key: 'me', href: '#/me', label: 'Me', icon: UserCircleIcon, solid: UserSolid},
+  {key: 'home', href: '#/', label: 'Home', icon: BasicHome},
+  {key: 'cases', href: '#/cases', label: 'Cases', icon: CommunityFiles},
+  {key: 'ledger', href: '#/ledger', label: 'Ledger', icon: FundReceiptLines},
+  {key: 'members', href: '#/members', label: 'Members', icon: AccountUsers2},
+  {key: 'me', href: '#/me', label: 'Me', icon: AccountUserCircle},
 ];
 const section = (path: string) => path.split('/')[1] || 'home';
 
@@ -113,12 +110,12 @@ export function App() {
       subscribeToasts((notice) => {
         const toneIcon =
           notice.tone === 'error'
-            ? XCircleIcon
+            ? BasicCancelContained
             : notice.tone === 'warning'
-              ? ExclamationTriangleIcon
+              ? AccountAlertTriangle
               : notice.tone === 'info'
-                ? InformationCircleIcon
-                : CheckCircleIcon;
+                ? AccountInformationCircle
+                : BasicCheckCircle;
         const iconColor =
           notice.tone === 'success'
             ? 'success'
@@ -178,7 +175,7 @@ export function App() {
     return (
       <Center height="100dvh" padding={5}>
         <EmptyState
-          icon={<Icon icon={ExclamationTriangleIcon} size="lg" />}
+          icon={<Icon icon={AccountAlertTriangle} size="lg" />}
           title="We couldn't open your data"
           description={error ?? undefined}
           headingLevel={1}
@@ -249,7 +246,7 @@ function ColorModeToggle() {
       tooltip={isDark ? 'Light mode' : 'Dark mode'}
       variant="ghost"
       size="md"
-      icon={<Icon icon={isDark ? SunIcon : MoonIcon} />}
+      icon={<Icon icon={isDark ? BasicLight : BasicMoon} />}
       onClick={() => setThemeMode(isDark ? 'light' : 'dark')}
     />
   );
@@ -284,7 +281,7 @@ function NotificationBell({items, readIds}: {items: NotificationItem[]; readIds:
         label={`Notifications (${unreadCount} unread)`}
         variant="ghost"
         size="md"
-        icon={<Icon icon={BellAlertIcon} />}
+        icon={<Icon icon={AccountNotification2} />}
         tooltip={`${unreadCount} unread notification${unreadCount === 1 ? '' : 's'}`}
       >
         <Badge label={String(unreadCount)} variant="error" />
@@ -294,7 +291,7 @@ function NotificationBell({items, readIds}: {items: NotificationItem[]; readIds:
         label="Notifications"
         variant="ghost"
         size="md"
-        icon={<Icon icon={BellIcon} />}
+        icon={<Icon icon={AccountNotification1} />}
         tooltip="Notifications"
       />
     );
@@ -347,13 +344,13 @@ function NotificationBell({items, readIds}: {items: NotificationItem[]; readIds:
                 {visible.slice(0, 8).map((n) => {
                   const isUnread = !readIds.has(n.id);
                   const notifIcon =
-                    n.category === 'polls' ? HandThumbUpIcon : n.category === 'dues' ? WalletIcon : DocumentTextIcon;
+                    n.category === 'polls' ? CommunityThumbUp : n.category === 'dues' ? CurrencyCoinRupee : CommunityFileText;
                   const tileVariant = !isUnread
                     ? 'muted'
                     : n.tone === 'success'
                       ? 'green'
                       : n.tone === 'warning'
-                        ? 'yellow'
+                        ? 'orange'
                         : n.tone === 'error'
                           ? 'red'
                           : 'blue';
@@ -394,7 +391,7 @@ function NotificationBell({items, readIds}: {items: NotificationItem[]; readIds:
                           </HStack>
                         </Card>
                       }
-                      endContent={<Icon icon={ChevronRightIcon} size="sm" color="secondary" />}
+                      endContent={<Icon icon={TradeChevronRight} size="sm" color="secondary" />}
                       href={n.href}
                       onClick={() => handleOpenItem(n)}
                     />
@@ -406,7 +403,7 @@ function NotificationBell({items, readIds}: {items: NotificationItem[]; readIds:
             <VStack padding={6}>
               <EmptyState
                 isCompact
-                icon={<Icon icon={CheckCircleIcon} size="md" color="success" />}
+                icon={<Icon icon={BasicCheckCircle} size="md" color="success" />}
                 title={tab === 'all' ? "You're all caught up" : 'Nothing in this tab'}
                 description={
                   tab === 'action'
@@ -513,7 +510,7 @@ function PhoneTabs({path, caseTasks, duesCount}: {path: string; caseTasks: numbe
                     <VStack gap={0.5} hAlign="center" vAlign="center" height="100%">
                       <HStack gap={0.5} vAlign="start" hAlign="center">
                         <Icon
-                          icon={isSelected ? n.solid : n.icon}
+                          icon={n.icon}
                           size={isVeryNarrow ? 'md' : 'lg'}
                           color="inherit"
                         />

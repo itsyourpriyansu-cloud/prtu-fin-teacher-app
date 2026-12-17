@@ -12,7 +12,7 @@ import {Dialog, DialogHeader, type DialogPurpose} from '@astryxdesign/core/Dialo
 import {Divider} from '@astryxdesign/core/Divider';
 import {Grid} from '@astryxdesign/core/Grid';
 import {Heading} from '@astryxdesign/core/Heading';
-import {Icon} from '@astryxdesign/core/Icon';
+import {Icon, type IconType} from '@astryxdesign/core/Icon';
 import {IconButton} from '@astryxdesign/core/IconButton';
 import {HStack, Layout, LayoutContent, LayoutFooter, StackItem, VStack} from '@astryxdesign/core/Layout';
 import {Link} from '@astryxdesign/core/Link';
@@ -25,27 +25,32 @@ import {Token, type TokenColor} from '@astryxdesign/core/Token';
 import {useMediaQuery} from '@astryxdesign/core/hooks';
 import {MediaTheme, useTheme} from '@astryxdesign/core/theme';
 import {
-  AcademicCapIcon,
-  ArrowDownRightIcon,
-  ArrowLeftIcon,
-  ArrowUpRightIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  CloudIcon,
-  DocumentTextIcon,
-  EyeIcon,
-  EyeSlashIcon,
-  GiftIcon,
-  HeartIcon,
-  LockClosedIcon,
-  MagnifyingGlassMinusIcon,
-  MagnifyingGlassPlusIcon,
-  PhotoIcon,
-  ShieldExclamationIcon,
-  SparklesIcon,
-  Squares2X2Icon,
-  XMarkIcon,
-} from '@heroicons/react/24/outline';
+  AccountAlertTriangle,
+  AccountCommunity,
+  AccountEyeClosed1,
+  AccountEyeOpen,
+  AccountLock,
+  AccountShieldKey,
+  AccountShieldMoney,
+  AccountUser1,
+  AssetImmovableProperty,
+  BasicClose,
+  BasicGift,
+  BasicImage,
+  BasicMoreContained,
+  BasicThermometer,
+  CommunityBook,
+  CommunityFileText,
+  CommunityHeart,
+  CommunityPenLine,
+  FundAward,
+  TradeArrowTrendDown,
+  TradeArrowTrendUp,
+  TradeChevronLeft,
+  TradeChevronRight,
+  TradeSearchZoomIn,
+  TradeSearchZoomOut,
+} from 'finicon';
 import {addMonths, CATEGORY_LABEL, caseLabel, inr, monthKey, ROLE_LABEL, uid} from './domain';
 import {memberAvatarUri} from './avatars';
 import {toast, useStore} from './store';
@@ -155,69 +160,32 @@ export function PhotoBanner({
   );
 }
 
-/* ---------- semantic color & icon registries ---------- */
+/* ---------- semantic icon registries (04-ICONS.md) ---------- */
 
-export const CATEGORY_COLOR: Record<Category, TokenColor> = {
-  medical: 'red',
-  accident: 'orange',
-  death: 'purple',
-  education: 'blue',
-  marriage: 'pink',
-  calamity: 'teal',
-  other: 'cyan',
+export const CATEGORY_ICON: Record<Category, IconType> = {
+  medical: BasicThermometer,
+  accident: AccountAlertTriangle,
+  death: CommunityHeart,
+  education: CommunityBook,
+  marriage: BasicGift,
+  calamity: AssetImmovableProperty,
+  other: BasicMoreContained,
 };
 
-export const CATEGORY_ICON: Record<Category, typeof HeartIcon> = {
-  medical: HeartIcon,
-  accident: ShieldExclamationIcon,
-  death: SparklesIcon,
-  education: AcademicCapIcon,
-  marriage: GiftIcon,
-  calamity: CloudIcon,
-  other: Squares2X2Icon,
-};
-
-export const ROLE_COLOR: Record<Role, TokenColor> = {
-  admin: 'purple',
-  president: 'blue',
-  secretary: 'cyan',
-  treasurer: 'green',
-  committee: 'orange',
-  member: 'teal',
-};
-
-const STAGE_COLOR: Record<string, TokenColor> = {
-  submitted: 'yellow',
-  polling: 'blue',
-  review: 'orange',
-  evidence: 'red',
-  sanction: 'purple',
-  disbursement: 'teal',
-  handover: 'cyan',
-  completed: 'green',
-  rejected: 'red',
-  no_evidence: 'gray',
-};
-
-export const caseStageColor = (c: Case): TokenColor =>
-  STAGE_COLOR[c.status === 'closed' ? c.closedAs! : c.status] ?? 'blue';
-
-export const caseCardVariant = (c: Case): CardVariant => {
-  const key = c.status === 'closed' ? c.closedAs! : c.status;
-  if (key === 'completed') return 'green';
-  if (key === 'rejected' || key === 'evidence') return 'red';
-  if (key === 'submitted' || key === 'review') return 'yellow';
-  if (key === 'sanction') return 'purple';
-  if (key === 'disbursement') return 'teal';
-  if (key === 'handover') return 'cyan';
-  return 'blue';
+export const ROLE_ICON: Record<Role, IconType> = {
+  admin: AccountShieldKey,
+  president: FundAward,
+  secretary: CommunityPenLine,
+  treasurer: AccountShieldMoney,
+  committee: AccountCommunity,
+  member: AccountUser1,
 };
 
 export function CategoryToken({category, size = 'sm'}: {category: Category; size?: 'sm' | 'md'}) {
   return (
     <Token
       size={size}
-      color={CATEGORY_COLOR[category]}
+      color="gray"
       icon={<Icon icon={CATEGORY_ICON[category]} size="xsm" color="inherit" />}
       label={CATEGORY_LABEL[category]}
     />
@@ -225,17 +193,33 @@ export function CategoryToken({category, size = 'sm'}: {category: Category; size
 }
 
 export function RoleToken({role, size = 'sm'}: {role: Role; size?: 'sm' | 'md'}) {
-  return <Token size={size} color={ROLE_COLOR[role]} label={ROLE_LABEL[role]} />;
+  return <Token size={size} color="gray" label={ROLE_LABEL[role]} />;
 }
 
 /* ---------- case status ---------- */
 
 type Tone = 'success' | 'warning' | 'error' | 'accent' | 'neutral';
 const TONE: Record<string, Tone> = {
-  submitted: 'warning', polling: 'accent', review: 'warning', evidence: 'error', sanction: 'accent', disbursement: 'accent', handover: 'accent',
-  completed: 'success', rejected: 'neutral', no_evidence: 'neutral',
+  submitted: 'warning',
+  polling: 'accent',
+  review: 'neutral',
+  evidence: 'warning',
+  sanction: 'neutral',
+  disbursement: 'neutral',
+  handover: 'neutral',
+  completed: 'success',
+  rejected: 'neutral',
+  no_evidence: 'neutral',
 };
-export const caseTone = (c: Case) => TONE[c.status === 'closed' ? c.closedAs! : c.status];
+export const caseTone = (c: Case): Tone => TONE[c.status === 'closed' ? c.closedAs! : c.status] ?? 'neutral';
+
+const TONE_TOKEN_COLOR: Record<Tone, TokenColor> = {
+  success: 'green',
+  warning: 'orange',
+  error: 'red',
+  accent: 'blue',
+  neutral: 'gray',
+};
 
 /** Quiet status for rows: dot + text. */
 export function CaseStatus({c}: {c: Case}) {
@@ -247,9 +231,9 @@ export function CaseStatus({c}: {c: Case}) {
   );
 }
 
-/** Prominent colorful stage chip for record headers (Tokens for status text; Badges stay counts-only). */
+/** Semantic status pill for case headers (five tones only: green/orange/red/gray/blue). */
 export function CaseBadge({c}: {c: Case}) {
-  return <Token size="sm" color={caseStageColor(c)} label={caseLabel(c)} />;
+  return <Token size="sm" color={TONE_TOKEN_COLOR[caseTone(c)]} label={caseLabel(c)} />;
 }
 
 /* ---------- navigation ---------- */
@@ -263,7 +247,7 @@ export function BackLink({href, label}: {href: string; label: string}) {
           label={`Back to ${label}`}
           variant="ghost"
           size="sm"
-          icon={<Icon icon={ArrowLeftIcon} />}
+          icon={<Icon icon={TradeChevronLeft} />}
           href={href}
         />
       </HStack>
@@ -272,7 +256,7 @@ export function BackLink({href, label}: {href: string; label: string}) {
   return (
     <Link href={href} color="secondary">
       <HStack gap={1} vAlign="center">
-        <Icon icon={ArrowLeftIcon} size="sm" color="inherit" />
+        <Icon icon={TradeChevronLeft} size="sm" color="inherit" />
         {label}
       </HStack>
     </Link>
@@ -750,7 +734,7 @@ export function BentoKpiCard({item, isFeatured}: {item: BentoKpi; isFeatured?: b
               tooltip={hidden ? 'Show balance' : 'Hide balance'}
               variant="ghost"
               size="sm"
-              icon={<Icon icon={hidden ? EyeSlashIcon : EyeIcon} size="xsm" />}
+              icon={<Icon icon={hidden ? AccountEyeClosed1 : AccountEyeOpen} size="xsm" />}
               onClick={(e) => {
                 e.stopPropagation();
                 setHidden((h) => !h);
@@ -765,9 +749,9 @@ export function BentoKpiCard({item, isFeatured}: {item: BentoKpi; isFeatured?: b
         </Text>
         {item.trend && (
           <Icon
-            icon={item.trend === 'up' ? ArrowUpRightIcon : ArrowDownRightIcon}
+            icon={item.trend === 'up' ? TradeArrowTrendUp : TradeArrowTrendDown}
             size="sm"
-            color={item.trend === 'up' ? 'success' : 'error'}
+            color={item.trend === 'up' ? 'success' : 'secondary'}
           />
         )}
       </HStack>
@@ -907,7 +891,7 @@ export function MetricTile({
   value: ReactNode;
   sub?: string;
   variant?: CardVariant;
-  icon?: typeof HeartIcon;
+  icon?: IconType;
 }) {
   const {isPhone, isCompact} = useMobileLayout();
   return (
@@ -1003,7 +987,7 @@ export function ActionSheet({
                 </VStack>
               </StackItem>
               <IconButton
-                icon={<Icon icon={XMarkIcon} />}
+                icon={<Icon icon={BasicClose} />}
                 label={`Close ${title}`}
                 variant="ghost"
                 size="md"
@@ -1133,7 +1117,7 @@ export function DocGallery({
       {images.length > 0 && (
         <VStack gap={2}>
           <HStack gap={2} vAlign="center" wrap="wrap">
-            <Icon icon={PhotoIcon} size="sm" color="secondary" />
+            <Icon icon={BasicImage} size="sm" color="secondary" />
             <Text type="supporting" color="secondary">
               Photos ({images.length}) · Tap to inspect in protected view-only mode
             </Text>
@@ -1159,12 +1143,12 @@ export function DocGallery({
                 key={d.id}
                 label={<Text weight="medium">{d.name}</Text>}
                 description={`${DOC_KIND[d.kind]} · ${date(d.at)} · Protected view-only`}
-                startContent={<Icon icon={DocumentTextIcon} color="accent" />}
+                startContent={<Icon icon={CommunityFileText} color="accent" />}
                 endContent={
                   <Token
                     size="sm"
                     color="blue"
-                    icon={<Icon icon={EyeIcon} size="xsm" color="inherit" />}
+                    icon={<Icon icon={AccountEyeOpen} size="xsm" color="inherit" />}
                     label="View"
                   />
                 }
@@ -1478,7 +1462,7 @@ function SecureDocViewer({
       {shield !== 'none' ? (
         <Center minHeight={isPhone ? 240 : 360} padding={isPhone ? 4 : 6}>
           <VStack gap={3} hAlign="center" maxWidth={420}>
-            <Icon icon={LockClosedIcon} size="lg" color="warning" />
+            <Icon icon={AccountLock} size="lg" color="warning" />
             <Heading level={3} textWrap="balance">
               {shield === 'capture' ? 'Capture attempt blocked' : 'Protected view paused'}
             </Heading>
@@ -1528,8 +1512,8 @@ function SecureDocViewer({
                   <Heading level={2} textWrap="balance">{doc.name}</Heading>
                   <Token
                     size="sm"
-                    color="purple"
-                    icon={<Icon icon={LockClosedIcon} size="xsm" color="inherit" />}
+                    color="gray"
+                    icon={<Icon icon={AccountLock} size="xsm" color="inherit" />}
                     label="View only"
                   />
                 </HStack>
@@ -1539,7 +1523,7 @@ function SecureDocViewer({
               </VStack>
             </StackItem>
             <IconButton
-              icon={<Icon icon={XMarkIcon} />}
+              icon={<Icon icon={BasicClose} />}
               label="Close document"
               variant="ghost"
               size="md"
@@ -1554,7 +1538,7 @@ function SecureDocViewer({
                 label="Zoom out"
                 variant="secondary"
                 size="sm"
-                icon={<Icon icon={MagnifyingGlassMinusIcon} />}
+                icon={<Icon icon={TradeSearchZoomOut} />}
                 isDisabled={zoom <= 1}
                 onClick={() => setZoom((z) => Math.max(1, Number((z - 0.25).toFixed(2))))}
               />
@@ -1563,7 +1547,7 @@ function SecureDocViewer({
                 label="Zoom in"
                 variant="secondary"
                 size="sm"
-                icon={<Icon icon={MagnifyingGlassPlusIcon} />}
+                icon={<Icon icon={TradeSearchZoomIn} />}
                 isDisabled={zoom >= 2}
                 onClick={() => setZoom((z) => Math.min(2, Number((z + 0.25).toFixed(2))))}
               />
@@ -1578,7 +1562,7 @@ function SecureDocViewer({
                   variant="secondary"
                   size="lg"
                   width="full"
-                  icon={<Icon icon={ChevronLeftIcon} />}
+                  icon={<Icon icon={TradeChevronLeft} />}
                   isDisabled={!hasPrev}
                   onClick={() => hasPrev && onChangeIndex(index - 1)}
                 />
@@ -1587,7 +1571,7 @@ function SecureDocViewer({
                   variant="secondary"
                   size="lg"
                   width="full"
-                  endContent={<Icon icon={ChevronRightIcon} size="sm" />}
+                  endContent={<Icon icon={TradeChevronRight} size="sm" />}
                   isDisabled={!hasNext}
                   onClick={() => hasNext && onChangeIndex(index + 1)}
                 />
@@ -1616,8 +1600,8 @@ function SecureDocViewer({
             endContent={
               <Token
                 size="sm"
-                color="purple"
-                icon={<Icon icon={LockClosedIcon} size="xsm" color="inherit" />}
+                color="gray"
+                icon={<Icon icon={AccountLock} size="xsm" color="inherit" />}
                 label="View only"
               />
             }
@@ -1640,7 +1624,7 @@ function SecureDocViewer({
                       label="Previous"
                       variant="secondary"
                       size="sm"
-                      icon={<Icon icon={ChevronLeftIcon} />}
+                      icon={<Icon icon={TradeChevronLeft} />}
                       isDisabled={!hasPrev}
                       onClick={() => hasPrev && onChangeIndex(index - 1)}
                     />
@@ -1648,7 +1632,7 @@ function SecureDocViewer({
                       label="Next"
                       variant="secondary"
                       size="sm"
-                      endContent={<Icon icon={ChevronRightIcon} size="sm" />}
+                      endContent={<Icon icon={TradeChevronRight} size="sm" />}
                       isDisabled={!hasNext}
                       onClick={() => hasNext && onChangeIndex(index + 1)}
                     />
@@ -1661,7 +1645,7 @@ function SecureDocViewer({
                       tooltip="Zoom out"
                       variant="ghost"
                       size="sm"
-                      icon={<Icon icon={MagnifyingGlassMinusIcon} />}
+                      icon={<Icon icon={TradeSearchZoomOut} />}
                       isDisabled={zoom <= 1}
                       onClick={() => setZoom((z) => Math.max(1, Number((z - 0.25).toFixed(2))))}
                     />
@@ -1671,7 +1655,7 @@ function SecureDocViewer({
                       tooltip="Zoom in"
                       variant="ghost"
                       size="sm"
-                      icon={<Icon icon={MagnifyingGlassPlusIcon} />}
+                      icon={<Icon icon={TradeSearchZoomIn} />}
                       isDisabled={zoom >= 2}
                       onClick={() => setZoom((z) => Math.min(2, Number((z + 0.25).toFixed(2))))}
                     />

@@ -9,7 +9,7 @@ import {EmptyState} from '@astryxdesign/core/EmptyState';
 import {FileInput} from '@astryxdesign/core/FileInput';
 import {Grid} from '@astryxdesign/core/Grid';
 import {Heading} from '@astryxdesign/core/Heading';
-import {Icon} from '@astryxdesign/core/Icon';
+import {Icon, type IconType} from '@astryxdesign/core/Icon';
 import {HStack, StackItem, VStack} from '@astryxdesign/core/Layout';
 import {Link} from '@astryxdesign/core/Link';
 import {List, ListItem} from '@astryxdesign/core/List';
@@ -23,12 +23,27 @@ import {TextArea} from '@astryxdesign/core/TextArea';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {Token, type TokenColor} from '@astryxdesign/core/Token';
 import {
-  BanknotesIcon, CameraIcon, CheckBadgeIcon, CheckIcon, ClockIcon, DocumentMagnifyingGlassIcon, DocumentPlusIcon, HandThumbDownIcon, HandThumbUpIcon, LockClosedIcon, ShareIcon, SparklesIcon, UserIcon, XCircleIcon, XMarkIcon,
-} from '@heroicons/react/24/outline';
+  AccountClock,
+  AccountLock,
+  AccountScanSearch,
+  AccountUser1,
+  BasicCancelContained,
+  BasicCheck,
+  BasicCheckCircle,
+  BasicClose,
+  BasicImageUpload,
+  BasicShare1,
+  CommunityClipboardCheck,
+  CommunityFiles,
+  CommunityHeart,
+  CommunityThumbDown,
+  CommunityThumbUp,
+  FundSupportMoney,
+} from 'finicon';
 import {canViewPollResults, CATEGORY_LABEL, formatHistoryText, getSettings, inr, lastPoll, MANAGEMENT, OFFICE, ROLE_LABEL, tally} from '../domain';
 import {formatPhone} from '../demoConfig';
 import {act, derive, toast} from '../store';
-import {ActionSheet, ago, asFiles, BackLink, CATEGORY_PHOTO, CaseBadge, caseCardVariant, CategoryToken, date, DocGallery, MemberAvatar, MetricTile, PhotoBanner, RoleToken, toDocs, useMobileLayout} from '../ui';
+import {ActionSheet, ago, asFiles, BackLink, CATEGORY_PHOTO, CaseBadge, CategoryToken, date, DocGallery, MemberAvatar, MetricTile, PhotoBanner, RoleToken, toDocs, useMobileLayout} from '../ui';
 import type {Case, DB, Member, Poll, Vote} from '../types';
 
 const VOTE_LABEL: Record<Vote, string> = {yes: 'Yes', no: 'No', na: 'N/A'};
@@ -54,19 +69,19 @@ const MODES = ['Bank transfer', 'UPI', 'Cheque', 'Cash'];
 function historyEventMeta(text: string): {
   tag: string;
   color: TokenColor;
-  icon: typeof CheckIcon;
+  icon: IconType;
 } {
-  if (/handed over/i.test(text)) return {tag: 'Handed over', color: 'green', icon: CameraIcon};
-  if (/disbursed/i.test(text)) return {tag: 'Disbursed', color: 'teal', icon: BanknotesIcon};
-  if (/not passed/i.test(text)) return {tag: 'Poll ended', color: 'orange', icon: ClockIcon};
-  if (/passed/i.test(text)) return {tag: 'Poll passed', color: 'green', icon: CheckBadgeIcon};
-  if (/poll round \d+ closed/i.test(text)) return {tag: 'Poll closed', color: 'blue', icon: ClockIcon};
-  if (/rejected|closed — no evidence/i.test(text)) return {tag: 'Closed', color: 'red', icon: XCircleIcon};
-  if (/approved/i.test(text)) return {tag: 'Approved', color: 'green', icon: CheckIcon};
-  if (/evidence requested/i.test(text)) return {tag: 'Evidence requested', color: 'yellow', icon: DocumentMagnifyingGlassIcon};
-  if (/evidence added/i.test(text)) return {tag: 'Evidence uploaded', color: 'cyan', icon: DocumentPlusIcon};
-  if (/poll round/i.test(text)) return {tag: 'Poll opened', color: 'blue', icon: SparklesIcon};
-  return {tag: 'Case raised', color: 'purple', icon: DocumentPlusIcon};
+  if (/handed over/i.test(text)) return {tag: 'Handed over', color: 'green', icon: CommunityHeart};
+  if (/disbursed/i.test(text)) return {tag: 'Disbursed', color: 'green', icon: FundSupportMoney};
+  if (/not passed/i.test(text)) return {tag: 'Poll ended', color: 'gray', icon: AccountClock};
+  if (/passed/i.test(text)) return {tag: 'Poll passed', color: 'green', icon: BasicCheckCircle};
+  if (/poll round \d+ closed/i.test(text)) return {tag: 'Poll closed', color: 'gray', icon: AccountClock};
+  if (/rejected|closed — no evidence/i.test(text)) return {tag: 'Closed', color: 'gray', icon: BasicCancelContained};
+  if (/approved/i.test(text)) return {tag: 'Approved', color: 'gray', icon: CommunityClipboardCheck};
+  if (/evidence requested/i.test(text)) return {tag: 'Evidence requested', color: 'orange', icon: AccountScanSearch};
+  if (/evidence added/i.test(text)) return {tag: 'Evidence uploaded', color: 'gray', icon: BasicImageUpload};
+  if (/poll round/i.test(text)) return {tag: 'Poll opened', color: 'gray', icon: AccountClock};
+  return {tag: 'Case raised', color: 'gray', icon: CommunityFiles};
 }
 
 const fieldStatus = (message?: string) => (message ? {type: 'error' as const, message} : undefined);
@@ -109,7 +124,7 @@ export function CaseDetail({db, me, id}: {db: DB; me: Member; id: string}) {
     setSheet(k);
   };
   const close = () => setSheet(null);
-  const icon = (i: typeof CheckIcon) => <Icon icon={i} />;
+  const icon = (i: IconType) => <Icon icon={i} />;
   const evidencePrompt = c.status === 'evidence'
     ? [...c.history].reverse().find((h) => h.text.startsWith('Supporting evidence requested:'))?.text.replace('Supporting evidence requested: ', '')
     : undefined;
@@ -131,13 +146,13 @@ export function CaseDetail({db, me, id}: {db: DB; me: Member; id: string}) {
         return office && (
           isPhone ? (
             <VStack gap={2} hAlign="stretch">
-              <Button label="Approve for poll" variant="primary" size="lg" width="full" icon={icon(CheckIcon)} onClick={() => open('approve')} />
-              <Button label="Reject" variant="secondary" size="lg" width="full" icon={icon(XMarkIcon)} onClick={() => open('reject')} />
+              <Button label="Approve for poll" variant="primary" size="lg" width="full" icon={icon(CommunityClipboardCheck)} onClick={() => open('approve')} />
+              <Button label="Reject" variant="secondary" size="lg" width="full" icon={icon(BasicClose)} onClick={() => open('reject')} />
             </VStack>
           ) : (
             <HStack gap={2} wrap="wrap">
-              <Button label="Approve for poll" variant="primary" icon={icon(CheckIcon)} onClick={() => open('approve')} />
-              <Button label="Reject" variant="secondary" icon={icon(XMarkIcon)} onClick={() => open('reject')} />
+              <Button label="Approve for poll" variant="primary" icon={icon(CommunityClipboardCheck)} onClick={() => open('approve')} />
+              <Button label="Reject" variant="secondary" icon={icon(BasicClose)} onClick={() => open('reject')} />
             </HStack>
           )
         );
@@ -147,12 +162,12 @@ export function CaseDetail({db, me, id}: {db: DB; me: Member; id: string}) {
         return mgmt && (
           isPhone ? (
             <VStack gap={2} hAlign="stretch">
-              <Button label="Ask for evidence" variant="primary" size="lg" width="full" icon={icon(DocumentMagnifyingGlassIcon)} onClick={() => open('askEvidence')} />
+              <Button label="Ask for evidence" variant="primary" size="lg" width="full" icon={icon(AccountScanSearch)} onClick={() => open('askEvidence')} />
               <Button label="Close — no evidence" variant="secondary" size="lg" width="full" onClick={() => open('noEvidence')} />
             </VStack>
           ) : (
             <HStack gap={2} wrap="wrap">
-              <Button label="Ask for evidence" variant="primary" icon={icon(DocumentMagnifyingGlassIcon)} onClick={() => open('askEvidence')} />
+              <Button label="Ask for evidence" variant="primary" icon={icon(AccountScanSearch)} onClick={() => open('askEvidence')} />
               <Button label="Close — no evidence" variant="secondary" onClick={() => open('noEvidence')} />
             </HStack>
           )
@@ -163,12 +178,12 @@ export function CaseDetail({db, me, id}: {db: DB; me: Member; id: string}) {
         const signed = c.sanction[me.role as 'president' | 'secretary'];
         return office && (signed
           ? <Text color="secondary">You approved this disbursement. Waiting for the {me.role === 'president' ? 'Secretary' : 'President'}.</Text>
-          : <Button label="Approve disbursement" variant="primary" size={isPhone ? 'lg' : 'md'} width={isPhone ? 'full' : undefined} icon={icon(CheckIcon)} onClick={() => open('sanction')} />);
+          : <Button label="Approve disbursement" variant="primary" size={isPhone ? 'lg' : 'md'} width={isPhone ? 'full' : undefined} icon={icon(BasicCheck)} onClick={() => open('sanction')} />);
       }
       case 'disbursement':
-        return me.role === 'treasurer' && !own && <Button label={`Disburse ${inr(c.amount)}`} variant="primary" size={isPhone ? 'lg' : 'md'} width={isPhone ? 'full' : undefined} icon={icon(BanknotesIcon)} onClick={() => open('disburse')} />;
+        return me.role === 'treasurer' && !own && <Button label={`Disburse ${inr(c.amount)}`} variant="primary" size={isPhone ? 'lg' : 'md'} width={isPhone ? 'full' : undefined} icon={icon(FundSupportMoney)} onClick={() => open('disburse')} />;
       case 'handover':
-        return me.role === 'committee' && !own && <Button label="Hand over & capture moments" variant="primary" size={isPhone ? 'lg' : 'md'} width={isPhone ? 'full' : undefined} icon={icon(CameraIcon)} onClick={() => open('handover')} />;
+        return me.role === 'committee' && !own && <Button label="Hand over & capture moments" variant="primary" size={isPhone ? 'lg' : 'md'} width={isPhone ? 'full' : undefined} icon={icon(BasicImageUpload)} onClick={() => open('handover')} />;
     }
   })();
 
@@ -187,7 +202,7 @@ export function CaseDetail({db, me, id}: {db: DB; me: Member; id: string}) {
     <VStack gap={isPhone ? 5 : 6}>
       <HStack gap={2} vAlign="center" hAlign="between">
         <BackLink href="#/cases" label="Cases" />
-        <Button label="Share" variant="ghost" size="sm" icon={<Icon icon={ShareIcon} />} onClick={copyShareLink} />
+        <Button label="Share" variant="ghost" size="sm" icon={<Icon icon={BasicShare1} />} onClick={copyShareLink} />
       </HStack>
 
       <PhotoBanner id={CATEGORY_PHOTO[c.category]} ratio={isPhone && (isVeryNarrow || isLargeText) ? 4 / 3 : 16 / 9} alt={CATEGORY_LABEL[c.category]} isPriority>
@@ -257,7 +272,7 @@ export function CaseDetail({db, me, id}: {db: DB; me: Member; id: string}) {
               </HStack>
               <Card variant="muted" padding={3} width="100%">
                 <HStack gap={2} vAlign="center">
-                  <Icon icon={UserIcon} size="sm" color="secondary" />
+                  <Icon icon={AccountUser1} size="sm" color="secondary" />
                   <VStack gap={0}>
                     <Text weight="semibold">{c.beneficiary}</Text>
                     <Text type="supporting" color="secondary">Beneficiary · {c.relation}</Text>
@@ -288,7 +303,7 @@ export function CaseDetail({db, me, id}: {db: DB; me: Member; id: string}) {
               </StackItem>
               <Card variant="muted" padding={3}>
                 <HStack gap={2} vAlign="center">
-                  <Icon icon={UserIcon} size="sm" color="secondary" />
+                  <Icon icon={AccountUser1} size="sm" color="secondary" />
                   <VStack gap={0}>
                     <Text size="sm" weight="medium">{c.beneficiary}</Text>
                     <Text type="supporting" color="secondary">Beneficiary · {c.relation}</Text>
@@ -323,7 +338,7 @@ export function CaseDetail({db, me, id}: {db: DB; me: Member; id: string}) {
         </VStack>
       </Card>
 
-      <Card variant={action || c.status === 'closed' ? caseCardVariant(c) : 'default'} padding={isPhone ? 4 : 5} elevation={action ? 'med' : 'low'}>
+      <Card variant="default" padding={isPhone ? 4 : 5} elevation={action ? 'med' : 'low'}>
         <VStack gap={3}>
           <Heading level={2}>{c.status === 'closed' ? 'Outcome' : action ? 'Your action' : 'Status'}</Heading>
           {evidencePrompt && (
@@ -348,7 +363,7 @@ export function CaseDetail({db, me, id}: {db: DB; me: Member; id: string}) {
           ) : (
             action || (
               <HStack gap={2} vAlign="center">
-                <Icon icon={ClockIcon} size="sm" color="secondary" />
+                <Icon icon={AccountClock} size="sm" color="secondary" />
                 <Text color="secondary">Waiting for {WAITING[c.status]}.</Text>
               </HStack>
             )
@@ -360,7 +375,7 @@ export function CaseDetail({db, me, id}: {db: DB; me: Member; id: string}) {
                   key={r}
                   label={ROLE_LABEL[r]}
                   description={c.sanction[r] ? byId.get(c.sanction[r]!)?.name : 'Pending approval'}
-                  startContent={<Icon icon={c.sanction[r] ? CheckIcon : ClockIcon} size="sm" color={c.sanction[r] ? 'success' : 'secondary'} />}
+                  startContent={<Icon icon={c.sanction[r] ? BasicCheck : AccountClock} size="sm" color={c.sanction[r] ? 'success' : 'secondary'} />}
                 />
               ))}
             </List>
@@ -374,8 +389,8 @@ export function CaseDetail({db, me, id}: {db: DB; me: Member; id: string}) {
             <Heading level={2}>Poll results{c.polls.length > 1 ? ` · round ${c.polls.length}` : ''}</Heading>
             <Token
               size="sm"
-              color="purple"
-              icon={<Icon icon={LockClosedIcon} size="xsm" color="inherit" />}
+              color="gray"
+              icon={<Icon icon={AccountLock} size="xsm" color="inherit" />}
               label="Admin only"
             />
           </HStack>
@@ -405,8 +420,8 @@ export function CaseDetail({db, me, id}: {db: DB; me: Member; id: string}) {
               </HStack>
               <Token
                 size="sm"
-                color="purple"
-                icon={<Icon icon={LockClosedIcon} size="xsm" color="inherit" />}
+                color="gray"
+                icon={<Icon icon={AccountLock} size="xsm" color="inherit" />}
                 label="View-only protected"
               />
             </HStack>
@@ -708,8 +723,8 @@ function VotePanel({c, me, active, activeAfter, onClose}: {c: Case; me: Member; 
                 key={v}
                 label={VOTE_LABEL[v]}
                 size="lg"
-                variant={mine === v ? (v === 'no' ? 'destructive' : 'primary') : 'secondary'}
-                icon={v === 'na' ? undefined : <Icon icon={v === 'yes' ? HandThumbUpIcon : HandThumbDownIcon} />}
+                variant={mine === v ? 'primary' : 'secondary'}
+                icon={v === 'na' ? undefined : <Icon icon={v === 'yes' ? CommunityThumbUp : CommunityThumbDown} />}
                 aria-pressed={mine === v}
                 onClick={() =>
                   mine !== v &&

@@ -18,17 +18,17 @@ import {Text} from '@astryxdesign/core/Text';
 import {TextArea} from '@astryxdesign/core/TextArea';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {Token} from '@astryxdesign/core/Token';
-import {ChevronRightIcon, LockClosedIcon, PlusIcon} from '@heroicons/react/24/outline';
+import {AccountLock, BasicAdd, TradeChevronRight} from 'finicon';
 import {CATEGORY_LABEL, getSettings, inr, tasksFor, type CaseInput} from '../domain';
 import {act, derive, getDB} from '../store';
-import {asFiles, BackLink, BentoKpiCard, CATEGORY_COLOR, CATEGORY_ICON, CATEGORY_PHOTO, CaseStatus, CategoryToken, date, PageTitle, photo, PhotoBanner, toDocs, useMobileLayout} from '../ui';
+import {asFiles, BackLink, BentoKpiCard, CATEGORY_ICON, CATEGORY_PHOTO, CaseStatus, CategoryToken, date, PageTitle, photo, PhotoBanner, toDocs, useMobileLayout} from '../ui';
 import type {Category, DB, Member} from '../types';
 
 const FILTERS = [
   {key: 'all', label: 'All', badge: 'neutral'},
   {key: 'action', label: 'Needs me', badge: 'orange'},
   {key: 'open', label: 'In progress', badge: 'blue'},
-  {key: 'mine', label: 'My cases', badge: 'purple'},
+  {key: 'mine', label: 'My cases', badge: 'neutral'},
   {key: 'closed', label: 'Closed', badge: 'green'},
 ] as const;
 type Filter = (typeof FILTERS)[number]['key'];
@@ -108,7 +108,7 @@ export function Cases({db, me}: {db: DB; me: Member}) {
             variant="primary"
             size={isPhone ? 'lg' : 'md'}
             width={isPhone ? 'full' : undefined}
-            icon={<Icon icon={PlusIcon} />}
+            icon={<Icon icon={BasicAdd} />}
             href="#/cases/new"
           />
         }
@@ -184,7 +184,7 @@ export function Cases({db, me}: {db: DB; me: Member}) {
                   key={cat}
                   size="sm"
                   label={CATEGORY_LABEL[cat]}
-                  color={isSelected ? CATEGORY_COLOR[cat] : 'default'}
+                  color={isSelected ? 'blue' : 'default'}
                   icon={<Icon icon={CATEGORY_ICON[cat]} size="xsm" color="inherit" />}
                   onClick={() => setCategory(isSelected ? 'all' : cat)}
                   onRemove={isSelected ? () => setCategory('all') : undefined}
@@ -256,7 +256,7 @@ export function Cases({db, me}: {db: DB; me: Member}) {
                   }
                   endContent={
                     isPhone ? (
-                      <Icon icon={ChevronRightIcon} size="sm" color="secondary" />
+                      <Icon icon={TradeChevronRight} size="sm" color="secondary" />
                     ) : (
                       <VStack gap={0.5} hAlign="end">
                         <Text weight="semibold" hasTabularNumbers textWrap="nowrap">{inr(c.amount)}</Text>
@@ -351,7 +351,7 @@ export function NewCase({db, me}: {db: DB; me: Member}) {
       {blocked ? (
         <Card padding={6}>
           <EmptyState
-            icon={<Icon icon={LockClosedIcon} size="lg" />}
+            icon={<Icon icon={AccountLock} size="lg" />}
             title="You can't raise a case yet"
             description={blocked}
             actions={open ? <Button label={`Open case #${open.no}`} variant="secondary" href={`#/cases/${open.id}`} /> : <Button label="Pay dues" variant="primary" href="#/me" />}

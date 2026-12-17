@@ -7,7 +7,7 @@ import {Divider} from '@astryxdesign/core/Divider';
 import {EmptyState} from '@astryxdesign/core/EmptyState';
 import {Grid} from '@astryxdesign/core/Grid';
 import {Heading} from '@astryxdesign/core/Heading';
-import {Icon} from '@astryxdesign/core/Icon';
+import {Icon, type IconType} from '@astryxdesign/core/Icon';
 import {HStack, StackItem, VStack} from '@astryxdesign/core/Layout';
 import {List, ListItem} from '@astryxdesign/core/List';
 import {ProgressBar} from '@astryxdesign/core/ProgressBar';
@@ -19,19 +19,18 @@ import {TextInput} from '@astryxdesign/core/TextInput';
 import {Token} from '@astryxdesign/core/Token';
 import {Tooltip} from '@astryxdesign/core/Tooltip';
 import {
-  AcademicCapIcon,
-  CalendarDaysIcon,
-  ChevronRightIcon,
-  CurrencyRupeeIcon,
-  MapPinIcon,
-  PhoneIcon,
-  UserPlusIcon,
-  WalletIcon,
-} from '@heroicons/react/24/outline';
+  AccountCalendar,
+  AccountUserPlus,
+  AccountWallet1,
+  BasicIphone1,
+  CommunityBook,
+  CurrencyRupee,
+  TradeChevronRight,
+} from 'finicon';
 import {DEMO_OTP, formatPhone} from '../demoConfig';
 import {ACTIVE_AFTER, addMonths, FEE, getSettings, inr, monthKey, monthLabel, ROLE_LABEL, type MemberStatus} from '../domain';
 import {act, derive} from '../store';
-import {ActionSheet, BackLink, CaseStatus, MemberAvatar, PageTitle, ROLE_COLOR, RoleToken, useMobileLayout} from '../ui';
+import {ActionSheet, BackLink, CaseStatus, MemberAvatar, PageTitle, RoleToken, useMobileLayout} from '../ui';
 import type {DB, Member, Role} from '../types';
 
 const OFFICIALS: Role[] = ['admin', 'president', 'secretary', 'treasurer', 'committee'];
@@ -97,7 +96,7 @@ export function Members({db, me}: {db: DB; me: Member}) {
       <PageTitle
         title="Members"
         subtitle={`${active} active of ${db.members.length}`}
-        action={me.role === 'admin' && <Button label="Add member" variant="primary" size={isPhone ? 'lg' : 'md'} width={isPhone ? 'full' : undefined} icon={<Icon icon={UserPlusIcon} />} onClick={() => { setV(BLANK); setEr({}); setAdding(true); }} />}
+        action={me.role === 'admin' && <Button label="Add member" variant="primary" size={isPhone ? 'lg' : 'md'} width={isPhone ? 'full' : undefined} icon={<Icon icon={AccountUserPlus} />} onClick={() => { setV(BLANK); setEr({}); setAdding(true); }} />}
       />
       <TextInput label="Search members" isLabelHidden type="search" startIcon="search" placeholder="Search name, phone, school, or district" value={q} onChange={setQ} hasClear />
       <SegmentedControl label="Filter members" value={filter} onChange={(x) => setFilter(x as typeof filter)} layout="fill">
@@ -117,7 +116,7 @@ export function Members({db, me}: {db: DB; me: Member}) {
       ) : (
         <HStack gap={2} wrap="wrap" vAlign="center">
           <Token size="sm" label="All roles" color={roleFilter === 'all' ? 'blue' : 'default'} onClick={() => setRoleFilter('all')} />
-          <Token size="sm" label="Officials" color={roleFilter === 'officials' ? 'purple' : 'default'} onClick={() => setRoleFilter(roleFilter === 'officials' ? 'all' : 'officials')} />
+          <Token size="sm" label="Officials" color={roleFilter === 'officials' ? 'blue' : 'default'} onClick={() => setRoleFilter(roleFilter === 'officials' ? 'all' : 'officials')} />
           {OFFICIALS.map((r) => {
             const isSelected = roleFilter === r;
             return (
@@ -125,7 +124,7 @@ export function Members({db, me}: {db: DB; me: Member}) {
                 key={r}
                 size="sm"
                 label={ROLE_LABEL[r]}
-                color={isSelected ? ROLE_COLOR[r] : 'default'}
+                color={isSelected ? 'blue' : 'default'}
                 onClick={() => setRoleFilter(isSelected ? 'all' : r)}
                 onRemove={isSelected ? () => setRoleFilter('all') : undefined}
               />
@@ -156,7 +155,7 @@ export function Members({db, me}: {db: DB; me: Member}) {
                         </Text>
                         <HStack gap={2} vAlign="center" wrap="wrap">
                           <ActiveTag isActive={st.active} />
-                          {st.dues.length > 0 && <Token size="sm" color="yellow" label={`${st.dues.length} due`} />}
+                          {st.dues.length > 0 && <Token size="sm" color="orange" label={`${st.dues.length} due`} />}
                         </HStack>
                       </VStack>
                     ) : (
@@ -166,10 +165,10 @@ export function Members({db, me}: {db: DB; me: Member}) {
                   startContent={<MemberAvatar id={m.id} name={m.name} size="md" tooltip={false} />}
                   endContent={
                     isPhone ? (
-                      <Icon icon={ChevronRightIcon} size="sm" color="secondary" />
+                      <Icon icon={TradeChevronRight} size="sm" color="secondary" />
                     ) : (
                       <HStack gap={2} vAlign="center">
-                        {st.dues.length > 0 && <Token size="sm" color="yellow" label={`${st.dues.length} due`} />}
+                        {st.dues.length > 0 && <Token size="sm" color="orange" label={`${st.dues.length} due`} />}
                         <ActiveTag isActive={st.active} />
                       </HStack>
                     )
@@ -240,7 +239,7 @@ function ProfileMetaTile({
   value,
   isTabular,
 }: {
-  icon: typeof PhoneIcon;
+  icon: IconType;
   iconColor: 'accent' | 'success' | 'secondary';
   tileVariant: CardVariant;
   label: string;
@@ -283,7 +282,7 @@ export function ProfileHeader({
 
   const phoneTile = phone ? (
     <ProfileMetaTile
-      icon={PhoneIcon}
+      icon={BasicIphone1}
       iconColor="accent"
       tileVariant="blue"
       label="Mobile"
@@ -294,7 +293,7 @@ export function ProfileHeader({
 
   const contribTile = contributed ? (
     <ProfileMetaTile
-      icon={CurrencyRupeeIcon}
+      icon={CurrencyRupee}
       iconColor="success"
       tileVariant="green"
       label="Contributed"
@@ -305,7 +304,7 @@ export function ProfileHeader({
 
   const joinedTile = (
     <ProfileMetaTile
-      icon={CalendarDaysIcon}
+      icon={AccountCalendar}
       iconColor="secondary"
       tileVariant="default"
       label="Member since"
@@ -329,11 +328,11 @@ export function ProfileHeader({
               </HStack>
               <HStack gap={3} vAlign="center" wrap="wrap">
                 <HStack gap={1} vAlign="center">
-                  <Icon icon={AcademicCapIcon} size="sm" color="secondary" />
+                  <Icon icon={CommunityBook} size="sm" color="secondary" />
                   <Text type="supporting" color="secondary" textWrap="pretty">{m.school}</Text>
                 </HStack>
                 <HStack gap={1} vAlign="center">
-                  <Icon icon={MapPinIcon} size="sm" color="secondary" />
+                  <Icon icon={CommunityBook} size="sm" color="secondary" />
                   <Text type="supporting" color="secondary" textWrap="nowrap">{m.district}</Text>
                 </HStack>
               </HStack>
@@ -402,7 +401,7 @@ export function MemberDetail({db, me, id}: {db: DB; me: Member; id: string}) {
         onPay={canCollect && st.dues.length > 0 ? () => setPaying(true) : undefined}
       />
       {canCollect && st.dues.length > 0 && (
-        <Card variant="yellow" padding={isPhone ? 4 : 5} elevation="low">
+        <Card variant="orange" padding={isPhone ? 4 : 5} elevation="low">
           {isPhone ? (
             <VStack gap={3} hAlign="stretch">
               <VStack gap={0.5}>
@@ -410,7 +409,7 @@ export function MemberDetail({db, me, id}: {db: DB; me: Member; id: string}) {
                 <Text type="display-3" weight="semibold" hasTabularNumbers>{inr(st.dues.length * cfg.fee)}</Text>
                 <Text type="supporting" color="secondary">{st.dues.length} month{st.dues.length > 1 ? 's' : ''} unpaid</Text>
               </VStack>
-              <Button label="Record payment" variant="primary" size="lg" width="full" icon={<Icon icon={WalletIcon} />} onClick={() => setPaying(true)} />
+              <Button label="Record payment" variant="primary" size="lg" width="full" icon={<Icon icon={AccountWallet1} />} onClick={() => setPaying(true)} />
             </VStack>
           ) : (
             <HStack gap={4} vAlign="center" wrap="wrap">
@@ -421,7 +420,7 @@ export function MemberDetail({db, me, id}: {db: DB; me: Member; id: string}) {
                   <Text type="supporting" color="secondary">{st.dues.length} month{st.dues.length > 1 ? 's' : ''} unpaid</Text>
                 </VStack>
               </StackItem>
-              <Button label="Record payment" variant="primary" size="lg" icon={<Icon icon={WalletIcon} />} onClick={() => setPaying(true)} />
+              <Button label="Record payment" variant="primary" size="lg" icon={<Icon icon={AccountWallet1} />} onClick={() => setPaying(true)} />
             </HStack>
           )}
         </Card>
@@ -490,7 +489,7 @@ export function CaseRows({cases}: {cases: DB['cases']}) {
                 `#${c.no} · ${inr(c.amount)}`
               )
             }
-            endContent={isPhone ? <Icon icon={ChevronRightIcon} size="sm" color="secondary" /> : <CaseStatus c={c} />}
+            endContent={isPhone ? <Icon icon={TradeChevronRight} size="sm" color="secondary" /> : <CaseStatus c={c} />}
             href={`#/cases/${c.id}`}
           />
         ))}
@@ -767,7 +766,7 @@ export function MembershipCard({
               selected.status === 'paid'
                 ? 'green'
                 : selected.status === 'due'
-                  ? 'yellow'
+                  ? 'orange'
                   : selected.status === 'missed'
                     ? 'red'
                     : 'default'

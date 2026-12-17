@@ -14,13 +14,13 @@ import {TextInput} from '@astryxdesign/core/TextInput';
 import {Token} from '@astryxdesign/core/Token';
 import {useTheme} from '@astryxdesign/core/theme';
 import {
-  ArrowLeftIcon,
-  ChevronRightIcon,
-  DevicePhoneMobileIcon,
-  KeyIcon,
-  MoonIcon,
-  SunIcon,
-} from '@heroicons/react/24/outline';
+  AccountKey,
+  BasicIphone1,
+  BasicLight,
+  BasicMoon,
+  TradeChevronLeft,
+  TradeChevronRight,
+} from 'finicon';
 import {DEMO_OTP, formatPhone, normalizePhone} from '../demoConfig';
 import {getSettings, inr} from '../domain';
 import {derive, setThemeMode, signIn, toast} from '../store';
@@ -125,7 +125,7 @@ export function Login({db}: {db: DB}) {
             tooltip={isDark ? 'Light mode' : 'Dark mode'}
             variant="ghost"
             size="md"
-            icon={<Icon icon={isDark ? SunIcon : MoonIcon} />}
+            icon={<Icon icon={isDark ? BasicLight : BasicMoon} />}
             onClick={() => setThemeMode(isDark ? 'light' : 'dark')}
           />
         </HStack>
@@ -154,7 +154,7 @@ export function Login({db}: {db: DB}) {
               <VStack gap={4}>
                 <VStack gap={1}>
                   <HStack gap={2} vAlign="center">
-                    <Icon icon={DevicePhoneMobileIcon} size="sm" color="accent" />
+                    <Icon icon={BasicIphone1} size="sm" color="accent" />
                     <Heading level={2}>Sign in with mobile number</Heading>
                   </HStack>
                   <Text type="supporting" color="secondary" textWrap="pretty">
@@ -194,7 +194,7 @@ export function Login({db}: {db: DB}) {
                     label="Change number"
                     variant="ghost"
                     size="sm"
-                    icon={<Icon icon={ArrowLeftIcon} size="xsm" />}
+                    icon={<Icon icon={TradeChevronLeft} size="xsm" />}
                     onClick={() => {
                       setPendingMember(null);
                       setOtp('');
@@ -250,7 +250,7 @@ export function Login({db}: {db: DB}) {
                       variant="secondary"
                       size="lg"
                       width="full"
-                      icon={<Icon icon={KeyIcon} size="sm" />}
+                      icon={<Icon icon={AccountKey} size="sm" />}
                       onClick={() => {
                         setOtp(DEMO_OTP);
                         setOtpErr(undefined);
@@ -263,7 +263,7 @@ export function Login({db}: {db: DB}) {
                       label={`Fill ${DEMO_OTP}`}
                       variant="secondary"
                       size="lg"
-                      icon={<Icon icon={KeyIcon} size="sm" />}
+                      icon={<Icon icon={AccountKey} size="sm" />}
                       onClick={() => {
                         setOtp(DEMO_OTP);
                         setOtpErr(undefined);
@@ -312,8 +312,8 @@ export function Login({db}: {db: DB}) {
           ) : (
             <HStack gap={2} wrap="wrap">
               <Token size="sm" label="All roles" color={group === 'all' ? 'blue' : 'default'} onClick={() => setGroup('all')} />
-              <Token size="sm" label="Office bearers" color={group === 'officials' ? 'purple' : 'default'} onClick={() => setGroup('officials')} />
-              <Token size="sm" label="Teachers" color={group === 'members' ? 'teal' : 'default'} onClick={() => setGroup('members')} />
+              <Token size="sm" label="Office bearers" color={group === 'officials' ? 'blue' : 'default'} onClick={() => setGroup('officials')} />
+              <Token size="sm" label="Teachers" color={group === 'members' ? 'blue' : 'default'} onClick={() => setGroup('members')} />
             </HStack>
           )}
 
@@ -359,7 +359,7 @@ export function Login({db}: {db: DB}) {
                     startContent={<MemberAvatar id={m.id} name={m.name} size="md" tooltip={false} />}
                     endContent={
                       isPhone ? (
-                        <Icon icon={ChevronRightIcon} size="sm" color="secondary" />
+                        <Icon icon={TradeChevronRight} size="sm" color="secondary" />
                       ) : (
                         <HStack gap={2} vAlign="center">
                           <Button
@@ -372,7 +372,7 @@ export function Login({db}: {db: DB}) {
                             }}
                           />
                           <ActiveTag isActive={st.active} />
-                          <Icon icon={ChevronRightIcon} size="sm" color="secondary" />
+                          <Icon icon={TradeChevronRight} size="sm" color="secondary" />
                         </HStack>
                       )
                     }
