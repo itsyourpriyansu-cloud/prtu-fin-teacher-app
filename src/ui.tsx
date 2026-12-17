@@ -396,8 +396,8 @@ export function PillBarChart({stages, ariaLabel = 'Fund metrics bar chart'}: {st
         if (isLead) {
           ctx.fillStyle = labelColor;
           ctx.font = isPhone
-            ? '700 16px Figtree, system-ui, -apple-system, sans-serif'
-            : '600 13px Figtree, system-ui, -apple-system, sans-serif';
+            ? '700 16px -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, Roboto, sans-serif'
+            : '600 13px -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, Roboto, sans-serif';
           ctx.textAlign = 'left';
           ctx.fillText(`${Math.round(stages[g].pct)}%`, x, Math.max(16, y - 8));
         }
