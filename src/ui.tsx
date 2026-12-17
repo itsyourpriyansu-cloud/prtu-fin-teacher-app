@@ -1978,8 +1978,8 @@ export function ActionSheet({
                     variant={isDanger ? 'destructive' : 'primary'}
                     size="lg"
                     width="full"
-                    type="submit"
-                    form={formId}
+                    type="button"
+                    onClick={() => { void submit(); }}
                     isLoading={busy}
                     isDisabled={isSubmitDisabled}
                   />

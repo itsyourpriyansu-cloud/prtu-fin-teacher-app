@@ -943,10 +943,19 @@ export function MemberSignatureCard({
                 variant={st.active ? 'success' : 'warning'}
               />
               <HStack gap={2} vAlign="center" hAlign="between">
-                <Text size="xsm" color="secondary" hasTabularNumbers>
-                  {paidThisYear} of 12 months paid {currentYear}
-                </Text>
-                <Button label="QR" variant="ghost" size="sm" icon={<Icon icon={AccountQrcode} size="sm" />} onClick={toggleQr} />
+                <StackItem size="fill">
+                  <Text size="xsm" color="secondary" hasTabularNumbers textWrap="pretty">
+                    {paidThisYear} of 12 months paid {currentYear}
+                  </Text>
+                </StackItem>
+                <IconButton
+                  label="Show QR code"
+                  tooltip="Show QR code"
+                  variant="ghost"
+                  size="md"
+                  icon={<Icon icon={AccountQrcode} />}
+                  onClick={toggleQr}
+                />
               </HStack>
             </VStack>
           </VStack>
@@ -1285,7 +1294,9 @@ export function PaySheet({isOpen, onClose, member, dues, fee = FEE, isSelf}: {is
       setRefInput('');
       setPaySuccess(null);
     }
-  }, [isOpen, dues]); // eslint-disable-line react-hooks/exhaustive-deps
+    // Reset form only when opening the sheet (not when dues shrinks right after payment succeeds)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
 
   const allSelected = sel.length === dues.length;
   const total = sel.length * fee;

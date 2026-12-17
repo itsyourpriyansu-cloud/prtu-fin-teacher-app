@@ -4,6 +4,19 @@ This document records product updates, UI/UX refinements, visual asset additions
 
 ---
 
+## Release 2026-12-17 — Mobile UI Redesign (Design System v2, "Apple base")
+- **Scope:** `index.html`, `src/main.tsx`, `src/App.tsx`, `src/ui.tsx`, `src/themes/prtu/*`, `src/screens/{Login,Home,Cases,CaseDetail,Ledger,Members,Me}.tsx`, `docs/design-system/*`, `docs/STATUS.md`, `docs/UPDATES.md` (zero changes to `domain.ts`, `store.ts`, `types.ts`, `seed.ts`, `demoConfig.ts`, `domain.test.ts`, `avatars.ts`, or `public/images/avatars/`).
+- **Theme & Icons (Phases 1–2):** Rebuilt `prtuTheme.ts` with Apple-base light/dark surfaces (`#F2F2F7`/`#000000`, `#FFFFFF`/`#1C1C1E`), adaptive dark status colors (F-28), native system font stack (dropped unused `neutral` theme and 8 Figtree font files), 17 px mobile HIG type scale (F-31), opaque content cards (F-20), floating glass + reduced-transparency solid fallbacks, and 44 px+ targets (F-11). Replaced all `@heroicons/react` imports with `finicon` (mapped all 21 Astryx semantic slots in `prtuIcons.tsx`), removed `@heroicons/react`, and eliminated all rainbow color maps (F-08).
+- **Shared Primitives & Shell (Phases 3–4):** Built C01–C36 primitives (`FundCard`, `MemberSignatureCard`, `StatPair`, `IconActionRow`, `SearchField`, `FilterChips`, `FiltersSheet`, `StickyActions`, `SuccessState`, `PollCard`, `StatusPill`, `NeutralChip`, `IconPlate`, `SectionHeader`, rebuilt `ActionSheet` C22, `LedgerRow` C10, `TransactionReceiptSheet` C25, `MembershipCard` C28). Rebuilt phone shell with C01 collapsing large-title nav bar, C02 floating glass capsule tab bar with instant tab switching (32–84 ms prod warm vs 78–313 ms baseline, F-15), C29 bottom toasts above tab bar (F-27), and C33 grouped Notifications sheet.
+- **Screens (Phase 5):** Rebuilt all 14 screen flows (`S00–S13`), fixing all 36 audit findings (`F-01..F-36`) including Login nested interactives (F-04), OTP `one-time-code` autofill (F-05), Home poll deduplication (F-09), two-step neutral voting (F-10), Cases above-the-fold layout (F-12), NewCase unified JSX + info-first + dirty discard confirm (F-13, F-14, F-36), CaseDetail sticky role actions + native share + aligned sheet verbs + vertical stepper (F-16, F-17, F-29), Ledger 6-month paired bar chart + sticky month headers + infinite scroll (F-18, F-19, F-35), MemberDetail role-change C23 review + PaySheet C23/C24 flow (F-22–F-24), and Me C36 settings groups fixing `"E."` truncation and ₹0 due noise (F-25, F-26, F-32).
+- **QA & Verification (Phase 6):**
+  - Cross-screen matrix passed at `320×568`, `375×667`, `390×844`, and `430×932` (0 horizontal scroll, 0 truncated buttons, tab labels visible, Extra text unclipped INR, adaptive dark status tokens, reduced motion & reduced transparency solid bars).
+  - All 8 demo roles verified end-to-end (`Member` self-pay & vote, `President` approve & sanction, `Secretary` co-sanction, `Treasurer` record & disburse, `Committee` handover & review, `Admin` role change, fund settings, simulate votes, poll visibility & reset, plus `Arjun Varma` OTP sign-in); admin-only poll privacy (`canViewPollResults`) verified zero leakage on non-admin roles.
+  - Desktop layout (`1280×800`) verified intact.
+  - All 4 mandatory gates pass: `npm run build`, `npm test` (12/12), `npx astryx doctor --built .` (26 pass, 0 fail), `npx astryx doctor --built dist` (25 pass, 0 fail); 0 `@heroicons` or rainbow color matches in `src/`.
+
+---
+
 ## 2026-12-17: Mobile UX audit and Design System v2 ("Apple base") specification
 - **Scope:** docs only, plus one dependency. No app code changed.
   - New `docs/design-system/` (README, 01–06, reference boards, 21 audit screenshots, finicon preview sheet).

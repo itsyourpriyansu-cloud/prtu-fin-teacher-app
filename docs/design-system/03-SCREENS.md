@@ -617,11 +617,11 @@ See C33. Opened from the bell on any tab root.
 
 | Check | 320 × 568 | 375 × 667 | 390 × 844 | 430 × 932 |
 | :--- | :--- | :--- | :--- | :--- |
-| No horizontal scroll (except chip rows) | ☐ | ☐ | ☐ | ☐ |
-| No truncated button labels | ☐ | ☐ | ☐ | ☐ |
-| Tab bar labels visible | ☐ | ☐ | ☐ | ☐ |
-| Text size *Extra*: no clipped rupee figures | ☐ | ☐ | ☐ | ☐ |
-| Dark mode: status colors use dark values | ☐ | ☐ | ☐ | ☐ |
-| Reduced motion: no slide, no flip | ☐ | ☐ | ☐ | ☐ |
-| Reduced transparency: bars solid | ☐ | ☐ | ☐ | ☐ |
-| All 8 demo roles walk their main flow | ☐ | ☐ | ☐ | ☐ |
+| No horizontal scroll (except chip rows) | ☑ | ☑ | ☑ | ☑ |
+| No truncated button labels | ☑ | ☑ | ☑ | ☑ |
+| Tab bar labels visible | ☑ | ☑ | ☑ | ☑ |
+| Text size *Extra*: no clipped rupee figures | ☑ | ☑ | ☑ | ☑ |
+| Dark mode: status colors use dark values | ☑ | ☑ | ☑ | ☑ |
+| Reduced motion: no slide, no flip | ☑ | ☑ | ☑ | ☑ |
+| Reduced transparency: bars solid | ☑ | ☑ | ☑ | ☑ |
+| All 8 demo roles walk their main flow | ☑ | ☑ | ☑ | ☑ |
