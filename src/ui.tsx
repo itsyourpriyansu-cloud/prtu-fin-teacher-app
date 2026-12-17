@@ -89,7 +89,7 @@ export function Logo({size = 32, tone = 'default'}: {size?: number; tone?: 'defa
   );
 }
 
-/** Open-source illustrated portrait avatar (DiceBear Personas), unique and deterministic per individual. */
+/** Member photo portrait (public/images/avatars); Avatar falls back to initials if the image fails. */
 export function MemberAvatar({
   id,
   name,

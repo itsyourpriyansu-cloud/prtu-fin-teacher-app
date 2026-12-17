@@ -3,6 +3,22 @@
 > **Visual Identity:** Monochrome Civic Fintech × Editorial Documentary Photography  
 > **Design System:** `@astryxdesign/core` (`v0.7.24`) + local `prtu` theme extending `@astryxdesign/theme-neutral`
 
+> [!IMPORTANT]
+> **Mobile v2 ("Apple base") supersedes sections 2–7 of this file for phones (< 768 px).** The full spec is in **[design-system/README.md](./design-system/README.md)**: foundations, 36 components, 13 screens, finicon icon map, implementation plan, and audit register (2026-12-17). Section 8 (photography) still applies, except that v2 puts no text over photos.
+>
+> **Drift note (2026-12-17):** this file describes a monochrome, Figtree, heroicons look. The theme in `src/themes/prtu/prtuTheme.ts` had already moved on: indigo accent `#4f46e5`, warm off-white surfaces `#F6F3EC`/`#FCFBF7` (dark `#111722`/`#182132`), glass blur on cards, a black floating dock, and rainbow role/category/stage tokens. v2 resolves the drift:
+>
+> | Topic | This file (old) | Theme today | v2 (target) |
+> | :--- | :--- | :--- | :--- |
+> | Canvas / cards | white | warm off-white, translucent cards | `#F2F2F7` / `#FFFFFF` (dark `#000` / `#1C1C1E`), opaque cards |
+> | Accent | black | indigo `#4f46e5` | indigo `#4F46E5` (dark `#5E5CE6`), for interactive elements only |
+> | Status colors | green / amber / red | same hex in light and dark | separate light and dark values, one meaning each |
+> | Category / role chips | – | 7 + 6 colors | neutral, icon + word |
+> | Font | Figtree | Figtree | system font (SF Pro / Roboto), 17 px body |
+> | Icons | heroicons | heroicons | finicon ([design-system/04-ICONS.md](./design-system/04-ICONS.md)) |
+> | Mobile nav | brand bar + dock | brand bar + black dock | large titles + capsule tab bar |
+> | Signature | black hero card | `TreasuryBento` | Fund Card / Membership Card |
+
 ---
 
 ## 1. Design Philosophy

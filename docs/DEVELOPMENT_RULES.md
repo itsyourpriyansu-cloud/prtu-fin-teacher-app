@@ -10,7 +10,7 @@ All UI is built strictly with `@astryxdesign/core` (`v0.7.24`) and enforced by `
 
 1. **Zero raw layout HTML:** Never use `<div>` or `<span>` in JSX. Use `VStack`, `HStack`, `StackItem`, `Grid`, `Center`, `Layout`, `Card`, and `Text`.
 2. **Zero raw inline styling or custom CSS files:** Never import ad-hoc `.css` files, use Tailwind/StyleX utility classes directly, or write hardcoded `#hex` colors or arbitrary `px` spacing values in screen code.
-3. **Zero raw `<svg>` icons in JSX:** Always render icons through `<Icon icon={HeroIcon} />`. Brand marks are served as static SVGs via `LogoMark` (`<img>`).
+3. **Zero raw `<svg>` icons in JSX:** Always render icons through `<Icon icon={X} />`. Brand marks are served as static SVGs via `LogoMark` (`<img>`). **Icon library: `finicon`** (`import {BasicHome} from 'finicon'`), mapped by meaning in [`design-system/04-ICONS.md`](./design-system/04-ICONS.md). `@heroicons/react` is being retired; don't add new heroicon imports.
 4. **Theme owns global look & feel:** Palette tweaks, radii, global density, and component-wide styles belong in `src/themes/prtu/prtuTheme.ts` (rebuilt via `npx astryx theme build src/themes/prtu/prtuTheme.ts`), never overridden per screen.
 5. **Check component APIs before coding:** Run `npx astryx component <Name>` before introducing or modifying any Astryx component prop. Remember Astryx conventions:
    - Text labels go in `label` for `Button`, `Badge`, `Tab`, `ListItem`, `TopNavItem`, `CheckboxListItem` (`Text`, `Heading`, `Link` use `children`).
@@ -18,6 +18,7 @@ All UI is built strictly with `@astryxdesign/core` (`v0.7.24`) and enforced by `
    - Spacing props (`gap`, `padding`) accept valid `SpacingStep` tokens (`0`, `0.5`, `1`, `1.5`, `2`, `3`, `4`, `5`, `6`, `8`, `10`).
 6. **Dense data uses `List`/`Table`, not Card stacks:** Wrap a list in a single `<Card padding={0}><List hasDividers>...</List></Card>`.
 7. **Responsive grids always reflow:** Never hardcode fixed `columns={3}` or `columns={4}` for wide metric/action grids that shrink on phones — use `Grid columns={{minWidth, max}}`.
+8. **Mobile UI follows Design System v2:** Phone layouts, components, color meanings, type and copy follow [`docs/design-system/`](./design-system/README.md). One color = one meaning: indigo for interactive, green/orange/red/gray for status only. Never use `purple`, `pink`, `teal`, `cyan` or `yellow` token colors in screens.
 
 ---
 

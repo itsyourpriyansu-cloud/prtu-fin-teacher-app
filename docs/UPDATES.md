@@ -4,6 +4,21 @@ This document records product updates, UI/UX refinements, visual asset additions
 
 ---
 
+## 2026-12-17: Mobile UX audit and Design System v2 ("Apple base") specification
+- **Scope:** docs only, plus one dependency. No app code changed.
+  - New `docs/design-system/` (README, 01–06, reference boards, 21 audit screenshots, finicon preview sheet).
+  - Updated `docs/DESIGN_LANGUAGE.md`, `docs/DEVELOPMENT_RULES.md`, `docs/STATUS.md`, `docs/README.md`, `README.md` and `AGENTS.md` (pointer).
+  - `package.json`: added `finicon@^1.0.12`.
+  - `.claude/skills/apple-design/` installed (project skill).
+- **Audit:** every mobile screen walked at 390 × 844, light and dark. 36 findings ([register](./design-system/06-AUDIT-REGISTER.md)):
+  - **Critical:** nested buttons on Login; tap targets under 44 px.
+  - **High:** one color with many meanings; duplicated polls on Home; instant-commit votes with a red "No"; primary actions out of reach; Case action deep in the page; slow, ghosting route transitions in dev; instant role changes; the "E." truncated Edit button.
+  - Text contrast **passes** everywhere measured.
+- **Direction:** iOS grouped lists, 17 px system type, a capsule tab bar, large titles, bottom sheets with pinned actions, GPay-style amount-first payments with review and success states, and a dark Membership Card / Fund Card as the signature element. Icons move to `finicon`.
+- **Next:** implement per [05-IMPLEMENTATION-PLAN.md](./design-system/05-IMPLEMENTATION-PLAN.md).
+
+---
+
 ## Release 2026-12-16 — Admin-Only Voting Results (Unbiased Secret Ballot)
 - **Scope:** `src/domain.ts`, `src/screens/Home.tsx`, `src/screens/CaseDetail.tsx`, `src/demoConfig.ts`, `src/screens/Login.tsx`, `src/domain.test.ts`, `docs/*`
 - **Privacy & Governance:** Restricted all live and final voting tallies, percentages, turnout metrics, and closed-poll tally history strictly to the `admin` role (`canViewPollResults` + `formatHistoryText`). General members and non-admin roles only see unbiased `Yes` / `No` / `N/A` voting controls, their own recorded choice, and case data/documents so every vote is independent.

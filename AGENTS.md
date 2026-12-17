@@ -2,6 +2,8 @@
 
 Project-specific guidance for AI coding agents.
 
+**Mobile UI work:** follow [`docs/design-system/README.md`](./docs/design-system/README.md) (Design System v2, "Apple base") and its implementation plan. Functionality must not change. Icons come from `finicon` ([`docs/design-system/04-ICONS.md`](./docs/design-system/04-ICONS.md)).
+
 <!-- ASTRYX:START -->
 Astryx v0.7.24 · 178 components
 CLI: run every command as `npx astryx <cmd>` (shown below as `astryx ...`).

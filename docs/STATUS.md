@@ -3,23 +3,25 @@
 > **Last Verified:** 2026-12-15  
 > **Current Stage:** Interactive Client-Side Prototype — **UI/UX & Core Domain Complete**  
 > **Build / Quality Gate:** `npm run build` PASS · `npm test` 8/8 PASS · `npx astryx doctor --built .` 26/26 PASS (0 failures)
+>
+> **Mobile UX (2026-12-17):** a full mobile audit found 36 issues (2 Critical, 11 High). The Apple-based redesign is fully specified in [`design-system/`](./design-system/README.md) and **not yet implemented**. The "Mobile UX" column below tracks it. Functionality and domain rules are unaffected.
 
 ---
 
 ## 1. Screen-by-Screen Readiness
 
-| # | Screen / Surface | File | Visual & UX Polish | Responsive (Mobile + Desktop) | A11y & Astryx Purity | Status |
-| :-: | :--- | :--- | :---: | :---: | :---: | :--- |
-| 1 | **App Shell & Navigation** | `src/App.tsx`, `src/ui.tsx` | Complete | Complete | Clean | **Ready** |
-| 2 | **Login (Role Picker)** | `src/screens/Login.tsx` | Complete | Complete | Clean | **Ready (Demo Auth)** |
-| 3 | **Home Dashboard** | `src/screens/Home.tsx` | Complete | Complete | Clean | **Ready** |
-| 4 | **Cases Directory** | `src/screens/Cases.tsx` | Complete | Complete | Clean | **Ready** |
-| 5 | **New Case Form** | `src/screens/Cases.tsx` | Complete | Complete | Clean | **Ready** |
-| 6 | **Case Detail (8 Stages + 8 Sheets)** | `src/screens/CaseDetail.tsx` | Complete | Complete | Clean | **Ready** |
-| 7 | **Open Financial Ledger** | `src/screens/Ledger.tsx` | Complete | Complete | Clean | **Ready** |
-| 8 | **Members Directory** | `src/screens/Members.tsx` | Complete | Complete | Clean | **Ready** |
-| 9 | **Member Detail & Collect Dues** | `src/screens/Members.tsx` | Complete | Complete | Clean | **Ready** |
-| 10 | **Me (Account & Self-Pay)** | `src/screens/Me.tsx` | Complete | Complete | Clean | **Ready** |
+| # | Screen / Surface | File | Visual & UX Polish | Responsive (Mobile + Desktop) | A11y & Astryx Purity | Status | Mobile UX v2 (spec) |
+| :-: | :--- | :--- | :---: | :---: | :---: | :--- | :--- |
+| 1 | **App Shell & Navigation** | `src/App.tsx`, `src/ui.tsx` | Complete | Complete | Clean | **Ready** | Rework specified: S00, C01, C02 (F-01, F-02, F-15) |
+| 2 | **Login (Role Picker)** | `src/screens/Login.tsx` | Complete | Complete | Clean | **Ready (Demo Auth)** | Rework specified: S01, S02 (F-04 Critical, F-05) |
+| 3 | **Home Dashboard** | `src/screens/Home.tsx` | Complete | Complete | Clean | **Ready** | Rework specified: S03 (F-06–F-10) |
+| 4 | **Cases Directory** | `src/screens/Cases.tsx` | Complete | Complete | Clean | **Ready** | Rework specified: S04 (F-12) |
+| 5 | **New Case Form** | `src/screens/Cases.tsx` | Complete | Complete | Clean | **Ready** | Rework specified: S05 (F-13, F-14) |
+| 6 | **Case Detail (8 Stages + 8 Sheets)** | `src/screens/CaseDetail.tsx` | Complete | Complete | Clean | **Ready** | Rework specified: S06 + sheets (F-10, F-17, F-29) |
+| 7 | **Open Financial Ledger** | `src/screens/Ledger.tsx` | Complete | Complete | Clean | **Ready** | Rework specified: S07, S08 (F-18, F-19) |
+| 8 | **Members Directory** | `src/screens/Members.tsx` | Complete | Complete | Clean | **Ready** | Rework specified: S09 (F-35) |
+| 9 | **Member Detail & Collect Dues** | `src/screens/Members.tsx` | Complete | Complete | Clean | **Ready** | Rework specified: S10, S11 (F-22–F-24) |
+| 10 | **Me (Account & Self-Pay)** | `src/screens/Me.tsx` | Complete | Complete | Clean | **Ready** | Rework specified: S12 (F-25, F-26 bug, F-32) |
 
 ---
 

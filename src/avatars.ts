@@ -1,5 +1,4 @@
-import {createAvatar} from '@dicebear/core';
-import {personas} from '@dicebear/collection';
+import {seed} from './seed';
 
 const FEMALE_FIRST_NAMES = new Set([
   'lakshmi', 'anitha', 'sunitha', 'madhavi', 'padma', 'swapna', 'kavitha', 'rajini',
@@ -8,47 +7,31 @@ const FEMALE_FIRST_NAMES = new Set([
   'swathi', 'deepika', 'sita', 'geetha', 'radha', 'sarada', 'vasantha', 'kalyani',
 ]);
 
-const SKIN_TONES = ['e5a07e', 'd78774', 'b16a5b', '92594b', 'eeb4a4'];
-const HAIR_TONES = ['1b1b24', '2c1f1a', '3b2820', '4a352a'];
-const CLOTHING_TONES = ['4f46e5', '059669', 'd97706', 'e11d48', '0284c7', '7c3aed', '0d9488', 'db2777'];
-const BACKDROP_TONES = ['c7d2fe', 'a7f3d0', 'fde68a', 'fbcfe8', 'bae6fd', 'ddd6fe', 'fed7aa', '99f6e4'];
+// Portraits in public/images/avatars (Untitled UI avatar library, see CREDITS.md there).
+const POOL = {m: 34, f: 32} as const;
+type Pool = keyof typeof POOL;
 
-const FEMALE_HAIR = ['long', 'extraLong', 'straightBun', 'curlyBun', 'bobCut', 'bobBangs', 'curly'] as const;
-const MALE_HAIR = ['shortCombover', 'shortComboverChops', 'fade', 'buzzcut', 'curly', 'balding'] as const;
-const MALE_FACIAL_HAIR = ['beardMustache', 'walrus', 'goatee', 'shadow'] as const;
+const poolOf = (name: string): Pool =>
+  FEMALE_FIRST_NAMES.has(name.trim().split(/\s+/)[0]?.toLowerCase() ?? '') ? 'f' : 'm';
+const file = (g: Pool, i: number) => `/images/avatars/${g}${String((i % POOL[g]) + 1).padStart(2, '0')}.webp`;
+const keyOf = (name: string, id?: string) => `${id ?? ''}:${name.trim().toLowerCase()}`;
 
-const cache = new Map<string, string>();
+// Seeded members get distinct portraits in seed order (seed names are deterministic).
+const SEEDED = new Map<string, string>();
+{
+  const next = {m: 0, f: 0};
+  for (const m of seed().members) {
+    const g = poolOf(m.name);
+    SEEDED.set(keyOf(m.name, m.id), file(g, next[g]++));
+  }
+}
 
-/**
- * Generates a unique, deterministic, offline-ready open-source illustrated portrait
- * (DiceBear Personas, CC BY 4.0) for each individual member.
- */
+/** Photo portrait URL for a member: unique for seeded members, a stable pick for anyone added later. */
 export function memberAvatarUri(name: string, id?: string): string {
-  const seed = `${id ?? ''}:${name.trim().toLowerCase()}`;
-  const hit = cache.get(seed);
+  const key = keyOf(name, id);
+  const hit = SEEDED.get(key);
   if (hit) return hit;
-
-  const firstName = name.trim().split(/\s+/)[0]?.toLowerCase() ?? '';
-  const isFemale = FEMALE_FIRST_NAMES.has(firstName);
-
-  const uri = createAvatar(personas, {
-    seed,
-    size: 128,
-    scale: 95,
-    backgroundColor: BACKDROP_TONES,
-    backgroundType: ['gradientLinear'],
-    skinColor: SKIN_TONES,
-    hairColor: HAIR_TONES,
-    clothingColor: CLOTHING_TONES,
-    eyes: ['open', 'glasses', 'happy', 'wink'],
-    mouth: ['smile', 'bigSmile', 'smirk'],
-    nose: ['mediumRound', 'smallRound'],
-    body: ['rounded', 'squared', 'checkered'],
-    hair: isFemale ? [...FEMALE_HAIR] : [...MALE_HAIR],
-    facialHair: isFemale ? [] : [...MALE_FACIAL_HAIR],
-    facialHairProbability: isFemale ? 0 : 45,
-  }).toDataUri();
-
-  cache.set(seed, uri);
-  return uri;
+  let h = 0;
+  for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return file(poolOf(name), h);
 }

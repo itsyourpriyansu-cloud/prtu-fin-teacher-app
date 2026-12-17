@@ -25,6 +25,7 @@ npm run build
 ## Documentation
 Full project documentation lives in [`docs/`](./docs/README.md):
 - [`docs/UPDATES.md`](./docs/UPDATES.md) — Updates log & UI/UX audit corrections
+- [`docs/design-system/`](./docs/design-system/README.md) — **Mobile Design System v2 (Apple base)**: specs for the mobile redesign, start here
 - [`docs/DESIGN_LANGUAGE.md`](./docs/DESIGN_LANGUAGE.md) — Design language, theme tokens & photography direction
 - [`docs/DEVELOPMENT_RULES.md`](./docs/DEVELOPMENT_RULES.md) — Astryx engineering rules & verification gates
 - [`docs/APP_FLOW.md`](./docs/APP_FLOW.md) — Complete In-and-Out app flow, role matrix & state diagrams
