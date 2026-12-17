@@ -758,6 +758,58 @@
     box-shadow: none;
   }
 
+  .astryx-button[data-variant="dock-tab"] {
+    border-radius: 9999px;
+    background-color: transparent;
+    color: var(--color-text-secondary);
+    border-width: 0px;
+    box-shadow: none;
+    min-height: 56px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+    padding-left: 2px;
+    padding-right: 2px;
+    --_button-radius: 9999px;
+  }
+
+  @media not all and (pointer: coarse) {
+  .astryx-button[data-variant="dock-tab"]:active {
+    transform: scale(0.96);
+  }
+  }
+
+  @media (pointer: coarse) {
+  .astryx-button[data-variant="dock-tab"]:is([data-astryx-press="on"], [data-astryx-press="on"] :where(:not([data-astryx-pressable], [data-astryx-press="on"] [data-astryx-pressable] *)), :where(:not([data-astryx-pressable])):has([data-astryx-press="on"])) {
+    transform: scale(0.96);
+  }
+  }
+
+  .astryx-button[data-variant="dock-tab-active"] {
+    border-radius: 9999px;
+    background-color: light-dark(#E9E9EE, #3A3A3C);
+    color: var(--color-text-accent);
+    border-width: 0px;
+    box-shadow: none;
+    min-height: 56px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+    padding-left: 2px;
+    padding-right: 2px;
+    --_button-radius: 9999px;
+  }
+
+  @media not all and (pointer: coarse) {
+  .astryx-button[data-variant="dock-tab-active"]:active {
+    transform: scale(0.96);
+  }
+  }
+
+  @media (pointer: coarse) {
+  .astryx-button[data-variant="dock-tab-active"]:is([data-astryx-press="on"], [data-astryx-press="on"] :where(:not([data-astryx-pressable], [data-astryx-press="on"] [data-astryx-pressable] *)), :where(:not([data-astryx-pressable])):has([data-astryx-press="on"])) {
+    transform: scale(0.96);
+  }
+  }
+
   .astryx-badge[data-variant="neutral"] {
     background-color: var(--color-background-gray);
     color: var(--color-text-gray);
@@ -1938,6 +1990,8 @@
     border-style: solid;
     border-color: var(--color-border);
     box-shadow: var(--shadow-med);
+    min-height: 64px;
+    overflow: hidden;
     --_card-radius: 9999px;
     --_container-radius-top-left: 9999px;
     --_container-radius-top-right: 9999px;
@@ -1990,6 +2044,8 @@
     border-style: solid;
     border-color: var(--color-border);
     box-shadow: var(--shadow-med);
+    min-height: 64px;
+    overflow: hidden;
     --_card-radius: 9999px;
     --_container-radius-top-left: 9999px;
     --_container-radius-top-right: 9999px;
@@ -2769,6 +2825,8 @@
 @media (width < 375px) {
   @scope ([data-astryx-theme="prtu"]) to ([data-astryx-theme]) {
     :scope:where([data-astryx-theme]) {
+    --_scaled-font-size-3xs: min(calc(0.6875rem * var(--_dynamic-type-caption2, 1)), max(var(--_scaled-font-size-2xs, 0.6875rem), 0.6875rem));
+    --font-size-3xs: var(--_scaled-font-size-3xs);
     --_scaled-font-size-3xl: min(calc(1.5rem * var(--_dynamic-type-title1, 1)), var(--_scaled-font-size-4xl));
     --font-size-3xl: var(--_scaled-font-size-3xl);
     --_scaled-font-size-4xl: min(calc(1.75rem * var(--_dynamic-type-large-title, 1)), var(--_scaled-font-size-5xl));

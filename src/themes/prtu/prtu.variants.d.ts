@@ -20,6 +20,8 @@ declare module '@astryxdesign/core/Text' {
 declare module '@astryxdesign/core/Button' {
   interface ButtonVariantMap {
     'section-link': true;
+    'dock-tab': true;
+    'dock-tab-active': true;
   }
 }
 

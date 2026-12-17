@@ -1,11 +1,11 @@
-import {useEffect, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {flushSync} from 'react-dom';
 import {AppShell, useAppShellMobile} from '@astryxdesign/core/AppShell';
 import {Badge} from '@astryxdesign/core/Badge';
+import {BottomSheet} from '@astryxdesign/core/BottomSheet';
 import {Button} from '@astryxdesign/core/Button';
 import {Card} from '@astryxdesign/core/Card';
 import {Center} from '@astryxdesign/core/Center';
-import {ClickableCard} from '@astryxdesign/core/ClickableCard';
 import {Divider} from '@astryxdesign/core/Divider';
 import {EmptyState} from '@astryxdesign/core/EmptyState';
 import {Grid} from '@astryxdesign/core/Grid';
@@ -29,6 +29,8 @@ import {
   AccountInformationCircle,
   AccountNotification1,
   AccountNotification2,
+  AccountNotificationCheck,
+  AccountSettings,
   AccountUserCircle,
   AccountUsers2,
   BasicCancelContained,
@@ -41,6 +43,7 @@ import {
   CommunityThumbUp,
   CurrencyCoinRupee,
   FundReceiptLines,
+  TradeChevronLeft,
   TradeChevronRight,
 } from 'finicon';
 import {notificationsFor, ROLE_LABEL, tasksFor} from './domain';
@@ -53,7 +56,16 @@ import {
   subscribeToasts,
   useStore,
 } from './store';
-import {ago, LogoMark, MemberAvatar, useMobileLayout} from './ui';
+import {
+  ago,
+  IconPlate,
+  LogoMark,
+  MemberAvatar,
+  MobileNavBarContext,
+  type MobileNavBarState,
+  useMobileLayout,
+  useReducedTransparency,
+} from './ui';
 import {Login} from './screens/Login';
 import {Home} from './screens/Home';
 import {Cases, NewCase} from './screens/Cases';
@@ -64,17 +76,24 @@ import {Me} from './screens/Me';
 import type {DB, Member, NotificationItem} from './types';
 
 const readPath = () => location.hash.slice(1) || '/';
+const pathDepth = (p: string) => p.split('/').filter(Boolean).length;
 
 const prefersReducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/** S00 Router: tab-root switches are instant (no view transition, fixes F-15); drill-ins use a brief transition when motion is allowed. */
 const usePath = () => {
   const [path, setPath] = useState(readPath);
+  const prevRef = useRef(path);
+
   useEffect(() => {
     const onHashChange = () => {
       const next = readPath();
+      const prev = prevRef.current;
+      prevRef.current = next;
+      const isDrillIn = pathDepth(next) > pathDepth(prev) && pathDepth(next) >= 2;
       const doc = document as Document & {startViewTransition?: (cb: () => void) => void};
-      if (doc.startViewTransition && !prefersReducedMotion()) {
+      if (isDrillIn && doc.startViewTransition && !prefersReducedMotion()) {
         doc.startViewTransition(() => {
           flushSync(() => setPath(next));
         });
@@ -102,9 +121,6 @@ export function App() {
   const path = usePath();
   const showToast = useToast();
 
-  // Direct event subscription to the store's toast bus:
-  // - Distinct notices stack cleanly (up to maxVisible=3) instead of overwriting each other.
-  // - Error notices stay visible until manually dismissed (isAutoHide: false).
   useEffect(
     () =>
       subscribeToasts((notice) => {
@@ -165,10 +181,14 @@ export function App() {
 
   useEffect(() => {
     window.scrollTo(0, 0);
-    const main = document.querySelector<HTMLElement>('[role="main"], main');
-    if (main) main.scrollTop = 0;
+    document.querySelectorAll<HTMLElement>('[role="main"], main, .astryx-layout-content').forEach((el) => {
+      el.scrollTop = 0;
+    });
     const h = document.querySelector<HTMLElement>('[role="main"] h1, main h1');
-    if (h) { h.tabIndex = -1; h.focus({preventScroll: true}); } // move focus to the new screen for screen readers
+    if (h) {
+      h.tabIndex = -1;
+      h.focus({preventScroll: true});
+    }
   }, [path, userId]);
 
   if (error || !db) {
@@ -191,14 +211,55 @@ export function App() {
 function Shell({db, me, path}: {db: DB; me: Member; path: string}) {
   const {readNotifIds, notifPrefs} = useStore();
   const {isPhone, isVeryNarrow} = useMobileLayout();
-  const {status} = derive(db);
-  const st = status.get(me.id)!;
-  const tasks = tasksFor(db, me, st);
-  const caseTasks = tasks.filter((t) => t.href.startsWith('#/cases/')).length;
+  const reducedTransparency = useReducedTransparency();
+  const derived = useMemo(() => derive(db), [db]);
+  const st = derived.status.get(me.id)!;
+  const tasks = useMemo(() => tasksFor(db, me, st), [db, me, st]);
+  const caseTasks = useMemo(() => tasks.filter((t) => t.href.startsWith('#/cases/')).length, [tasks]);
   const duesCount = st.dues.length;
-  const notifications = notificationsFor(db, me, st, notifPrefs);
+  const notifications = useMemo(() => notificationsFor(db, me, st, notifPrefs), [db, me, st, notifPrefs]);
+
+  const [navState, setNavState] = useState<MobileNavBarState>({});
+  const [isScrolled, setIsScrolled] = useState(false);
+
+  const patchNavState = useCallback((patch: Partial<MobileNavBarState>) => {
+    setNavState((prev) => {
+      let changed = false;
+      for (const k of Object.keys(patch) as (keyof MobileNavBarState)[]) {
+        if (prev[k] !== patch[k]) {
+          changed = true;
+          break;
+        }
+      }
+      return changed ? {...prev, ...patch} : prev;
+    });
+  }, []);
+  const resetNavState = useCallback(() => {
+    setNavState({});
+  }, []);
+  const navCtxValue = useMemo(
+    () => ({state: navState, setState: patchNavState, reset: resetNavState}),
+    [navState, patchNavState, resetNavState],
+  );
+
+  // Reset scroll state on route change and track scroll > 8px for C01 glass header
+  useEffect(() => {
+    setIsScrolled(false);
+    if (!isPhone) return;
+    const onScroll = (ev: Event) => {
+      const target = ev.target;
+      const top =
+        target instanceof HTMLElement
+          ? target.scrollTop
+          : window.scrollY || document.documentElement.scrollTop || 0;
+      setIsScrolled(top > 8);
+    };
+    window.addEventListener('scroll', onScroll, {passive: true, capture: true});
+    return () => window.removeEventListener('scroll', onScroll, {capture: true});
+  }, [isPhone, path]);
 
   const [, a, b] = path.split('/');
+  const isDrillIn = Boolean(b) || Boolean(navState.backHref || navState.onBack);
   const screen =
     a === 'cases' && b === 'new' ? <NewCase db={db} me={me} />
     : a === 'cases' && b ? <CaseDetail db={db} me={me} id={b} />
@@ -209,31 +270,91 @@ function Shell({db, me, path}: {db: DB; me: Member; path: string}) {
     : a === 'me' ? <Me db={db} me={me} />
     : <Home db={db} me={me} />;
 
+  const shellVariant = !isPhone
+    ? 'surface'
+    : isScrolled
+      ? reducedTransparency
+        ? 'surface-scrolled-solid'
+        : 'surface-scrolled'
+      : 'surface';
+
+  const phoneTopNav = navState.hideBar ? undefined : (
+    <HStack
+      width="100%"
+      minHeight={52}
+      paddingInline={isVeryNarrow ? 3 : 4}
+      paddingBlock={1}
+      gap={2}
+      vAlign="center"
+      hAlign="between"
+    >
+      <HStack gap={1} vAlign="center" width={isDrillIn ? 44 : undefined}>
+        {(navState.backHref || navState.onBack) && (
+          <IconButton
+            label={navState.backLabel ? `Back to ${navState.backLabel}` : 'Back'}
+            variant="secondary"
+            size="md"
+            icon={<Icon icon={TradeChevronLeft} />}
+            href={navState.onBack ? undefined : navState.backHref}
+            onClick={navState.onBack}
+          />
+        )}
+      </HStack>
+      <StackItem size="fill">
+        <HStack hAlign="center" vAlign="center">
+          {(navState.isTitleCollapsed || isDrillIn) && navState.inlineTitle && (
+            <Text weight="semibold" maxLines={1} aria-hidden="true">
+              {navState.inlineTitle}
+            </Text>
+          )}
+        </HStack>
+      </StackItem>
+      <HStack gap={1} vAlign="center" hAlign="end" width={isDrillIn && !navState.trailingAction ? 44 : undefined}>
+        {navState.trailingAction}
+        {!isDrillIn && (
+          <>
+            <NotificationBell items={notifications} readIds={readNotifIds} />
+            <UserNavButton me={me} />
+          </>
+        )}
+      </HStack>
+    </HStack>
+  );
+
+  const desktopTopNav = (
+    <TopNav
+      heading={<TopNavHeading logo={<LogoMark size={30} />} heading="PRTU" subheading="Welfare" headingHref="#/" />}
+      startContent={<DesktopNav path={path} caseTasks={caseTasks} />}
+      endContent={
+        <HStack gap={1.5} vAlign="center">
+          <ColorModeToggle />
+          <NotificationBell items={notifications} readIds={readNotifIds} />
+          <UserNavButton me={me} />
+        </HStack>
+      }
+    />
+  );
+
   return (
-    <AppShell
-      height="fill"
-      variant="surface"
-      mobileNav={{hasToggle: false}}
-      topNav={
-        <TopNav
-          heading={<TopNavHeading logo={<LogoMark size={30} />} heading="PRTU" subheading="Welfare" headingHref="#/" />}
-          startContent={<DesktopNav path={path} caseTasks={caseTasks} />}
-          endContent={
-            <HStack gap={isPhone ? 1 : 1.5} vAlign="center">
-              <ColorModeToggle />
-              <NotificationBell items={notifications} readIds={readNotifIds} />
-              <UserNavButton me={me} />
-            </HStack>
-          }
-        />
-      }>
-      <Layout
+    <MobileNavBarContext.Provider value={navCtxValue}>
+      <AppShell
         height="fill"
-        contentWidth={720}
-        content={<LayoutContent key={path} padding={isVeryNarrow ? 3 : isPhone ? 4 : 5}>{screen}</LayoutContent>}
-        footer={<PhoneTabs path={path} caseTasks={caseTasks} duesCount={duesCount} />}
-      />
-    </AppShell>
+        variant={shellVariant}
+        mobileNav={{hasToggle: false}}
+        topNav={isPhone ? phoneTopNav : desktopTopNav}
+      >
+        <Layout
+          height="fill"
+          contentWidth={720}
+          content={
+            <LayoutContent padding={isVeryNarrow ? 3 : isPhone ? 4 : 5}>
+              <VStack paddingBlockEnd={isPhone ? 4 : 0}>{screen}</VStack>
+            </LayoutContent>
+          }
+          footer={<PhoneTabs path={path} caseTasks={caseTasks} duesCount={duesCount} />}
+        />
+      </AppShell>
+    </MobileNavBarContext.Provider>
   );
 }
 
@@ -254,15 +375,19 @@ function ColorModeToggle() {
 
 type NotifTab = 'all' | 'action' | 'update';
 
-function NotificationBell({items, readIds}: {items: NotificationItem[]; readIds: ReadonlySet<string>}) {
+/** C33 / S13 Notifications: capped bottom sheet grouped into Needs you / Earlier on phones; Popover on desktop. */
+export function NotificationBell({items, readIds}: {items: NotificationItem[]; readIds: ReadonlySet<string>}) {
   const [isOpen, setIsOpen] = useState(false);
   const [tab, setTab] = useState<NotifTab>('all');
-  const {isPhone, isCompact} = useMobileLayout();
+  const {isPhone, isCompact, isVeryNarrow} = useMobileLayout();
 
   const unreadItems = items.filter((n) => !readIds.has(n.id));
   const unreadCount = unreadItems.length;
-  const actionCount = items.filter((n) => n.kind === 'action').length;
-  const updateCount = items.filter((n) => n.kind === 'update').length;
+  const actionItems = items.filter((n) => n.kind === 'action');
+  const earlierItems = items.filter((n) => n.kind !== 'action');
+  const unreadActionCount = unreadItems.filter((n) => n.kind === 'action').length;
+  const actionCount = actionItems.length;
+  const updateCount = earlierItems.length;
 
   const visible = items.filter((n) => {
     if (tab === 'action') return n.kind === 'action';
@@ -274,6 +399,143 @@ function NotificationBell({items, readIds}: {items: NotificationItem[]; readIds:
     markNotificationRead(n.id);
     setIsOpen(false);
   };
+
+  if (isPhone) {
+    const pad = isVeryNarrow ? 3 : 4;
+    const renderRow = (n: NotificationItem, isActionGroup: boolean) => {
+      const isUnread = !readIds.has(n.id);
+      const notifIcon =
+        n.category === 'polls' ? CommunityThumbUp : n.category === 'dues' ? CurrencyCoinRupee : CommunityFileText;
+      return (
+        <ListItem
+          key={n.id}
+          align="start"
+          startContent={
+            <HStack gap={1.5} vAlign="center">
+              {isUnread && <StatusDot variant="accent" label="Unread" />}
+              <IconPlate icon={notifIcon} tone={isActionGroup ? 'warning' : 'neutral'} shape="circle" size={40} />
+            </HStack>
+          }
+          label={
+            <Text size="sm" weight={isUnread ? 'semibold' : 'normal'} textWrap="pretty">
+              {n.title}
+            </Text>
+          }
+          description={
+            <VStack gap={0.5}>
+              <Text size="xsm" color="secondary" textWrap="pretty">{n.description}</Text>
+              <Text size="xsm" color="secondary">{ago(n.at)}</Text>
+            </VStack>
+          }
+          endContent={<Icon icon={TradeChevronRight} size="sm" color="secondary" />}
+          href={n.href}
+          onClick={() => handleOpenItem(n)}
+        />
+      );
+    };
+
+    return (
+      <>
+        {unreadActionCount > 0 ? (
+          <Button
+            label={`Notifications (${unreadActionCount} action item${unreadActionCount === 1 ? '' : 's'})`}
+            variant="ghost"
+            size="md"
+            icon={<Icon icon={AccountNotification2} />}
+            onClick={() => setIsOpen(true)}
+          >
+            <Badge label={String(unreadActionCount)} variant="orange" />
+          </Button>
+        ) : (
+          <HStack gap={0} vAlign="start">
+            <IconButton
+              label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications'}
+              variant="ghost"
+              size="md"
+              icon={<Icon icon={unreadCount > 0 ? AccountNotification2 : AccountNotification1} />}
+              onClick={() => setIsOpen(true)}
+            />
+            {unreadCount > 0 && <StatusDot variant="accent" label="Unread notifications" />}
+          </HStack>
+        )}
+
+        <BottomSheet
+          isOpen={isOpen}
+          onOpenChange={setIsOpen}
+          label="Notifications"
+          purpose="info"
+          height="capped"
+          padding={0}
+        >
+          <Layout
+            height="auto"
+            header={
+              <HStack gap={2} vAlign="center" hAlign="between" paddingInline={pad} paddingBlock={3}>
+                <Heading level={2}>Notifications</Heading>
+                {unreadCount > 0 && (
+                  <Button
+                    label="Mark all read"
+                    variant="section-link"
+                    size="md"
+                    onClick={() => markAllNotificationsRead(items.map((x) => x.id))}
+                  />
+                )}
+              </HStack>
+            }
+            content={
+              <LayoutContent padding={pad}>
+                {items.length > 0 ? (
+                  <VStack gap={5}>
+                    {actionItems.length > 0 && (
+                      <VStack gap={2}>
+                        <HStack gap={2} vAlign="center">
+                          <Heading level={3}>Needs you</Heading>
+                          <Badge label={String(actionItems.length)} variant="orange" />
+                        </HStack>
+                        <Card variant="group" padding={0}>
+                          <List hasDividers>{actionItems.map((n) => renderRow(n, true))}</List>
+                        </Card>
+                      </VStack>
+                    )}
+                    {earlierItems.length > 0 && (
+                      <VStack gap={2}>
+                        <Heading level={3}>Earlier</Heading>
+                        <Card variant="group" padding={0}>
+                          <List hasDividers>{earlierItems.map((n) => renderRow(n, false))}</List>
+                        </Card>
+                      </VStack>
+                    )}
+                  </VStack>
+                ) : (
+                  <VStack paddingBlock={6}>
+                    <EmptyState
+                      isCompact
+                      icon={<Icon icon={AccountNotificationCheck} size="lg" color="secondary" />}
+                      title="You're all caught up"
+                    />
+                  </VStack>
+                )}
+              </LayoutContent>
+            }
+            footer={
+              <LayoutFooter hasDivider padding={pad}>
+                <HStack hAlign="center" vAlign="center" width="100%">
+                  <Button
+                    label="Notification settings"
+                    variant="section-link"
+                    size="md"
+                    icon={<Icon icon={AccountSettings} size="sm" />}
+                    href="#/me"
+                    onClick={() => setIsOpen(false)}
+                  />
+                </HStack>
+              </LayoutFooter>
+            }
+          />
+        </BottomSheet>
+      </>
+    );
+  }
 
   const trigger =
     unreadCount > 0 ? (
@@ -303,7 +565,7 @@ function NotificationBell({items, readIds}: {items: NotificationItem[]; readIds:
       presentation="adaptive"
       placement="below"
       alignment="end"
-      width={isPhone ? undefined : 400}
+      width={400}
       padding={0}
       label="Notifications"
       content={
@@ -328,9 +590,9 @@ function NotificationBell({items, readIds}: {items: NotificationItem[]; readIds:
               value={tab}
               onChange={(v) => setTab(v as NotifTab)}
               layout="fill"
-              size={isPhone ? 'md' : 'sm'}
+              size="sm"
             >
-              <SegmentedControlItem value="all" label={isCompact ? `All (${items.length})` : `All (${items.length})`} />
+              <SegmentedControlItem value="all" label={`All (${items.length})`} />
               <SegmentedControlItem value="action" label={isCompact ? `Todo (${actionCount})` : `Action (${actionCount})`} />
               <SegmentedControlItem value="update" label={isCompact ? `News (${updateCount})` : `Updates (${updateCount})`} />
             </SegmentedControl>
@@ -458,7 +720,17 @@ function DesktopNav({path, caseTasks}: {path: string; caseTasks: number}) {
 function UserNavButton({me}: {me: Member}) {
   const {isMobile} = useAppShellMobile();
   if (isMobile) {
-    return <MemberAvatar id={me.id} name={me.name} size="md" href="#/me" tooltip={`${me.name} · ${ROLE_LABEL[me.role]}`} />;
+    // C01: 44x44 target wrapping a 32px avatar (fixes F-11)
+    return (
+      <Button
+        label={`${me.name} · ${ROLE_LABEL[me.role]} · Open profile`}
+        variant="ghost"
+        size="md"
+        href="#/me"
+      >
+        <MemberAvatar id={me.id} name={me.name} size={32} tooltip={false} />
+      </Button>
+    );
   }
   return (
     <HStack gap={2} vAlign="center">
@@ -471,70 +743,80 @@ function UserNavButton({me}: {me: Member}) {
   );
 }
 
-/** Floating sculpted pill dock on phones & compact screens — large tap targets, crisp icons + labels, active dark capsule, scroll-to-top on active re-tap. */
+/** C02 Floating glass capsule tab bar: semantic links, raised pill selection, labels always visible, instant tab switch. */
 function PhoneTabs({path, caseTasks, duesCount}: {path: string; caseTasks: number; duesCount: number}) {
   const {isMobile} = useAppShellMobile();
-  const isVeryNarrow = useMediaQuery('(max-width: 374px)', false);
-  const {isLargeText} = useMobileLayout();
+  const isVeryNarrow = useMediaQuery('(max-width: 359px)', false);
+  const reducedTransparency = useReducedTransparency();
   if (!isMobile) return null;
   const activeKey = section(path);
 
   const scrollToTop = () => {
     const behavior: ScrollBehavior = prefersReducedMotion() ? 'auto' : 'smooth';
     window.scrollTo({top: 0, behavior});
-    const main = document.querySelector<HTMLElement>('[role="main"], main');
-    if (main) main.scrollTo({top: 0, behavior});
+    document.querySelectorAll<HTMLElement>('[role="main"], main, .astryx-layout-content').forEach((el) => {
+      el.scrollTo({top: 0, behavior});
+    });
   };
 
   return (
-    <LayoutFooter padding={0} label="Main">
-      <VStack paddingInline={isVeryNarrow ? 1.5 : 3} paddingBlockStart={1} paddingBlockEnd={isVeryNarrow ? 2 : 3} hAlign="center">
-        <Card variant="dock-shell" padding={isVeryNarrow ? 1 : 1.5} width="100%" maxWidth={440}>
-          <Card variant="dock-track" padding={0.5}>
-            <Grid columns={5} gap={0.5}>
-              {NAV.map((n) => {
-                const isSelected = activeKey === n.key;
-                const isAtTabRoot = path === n.href.slice(1);
-                const hasPending =
-                  (n.key === 'cases' && caseTasks > 0) || (n.key === 'me' && duesCount > 0);
-                return (
-                  <ClickableCard
-                    key={n.key}
-                    variant={isSelected ? 'dock-tab-active' : 'dock-tab'}
-                    padding={isVeryNarrow ? 0.5 : 1}
-                    label={hasPending ? `${n.label} (action needed)` : n.label}
-                    href={n.href}
-                    aria-current={isSelected ? 'page' : undefined}
-                    onClick={isAtTabRoot ? scrollToTop : undefined}
-                  >
-                    <VStack gap={0.5} hAlign="center" vAlign="center" height="100%">
-                      <HStack gap={0.5} vAlign="start" hAlign="center">
-                        <Icon
-                          icon={n.icon}
-                          size={isVeryNarrow ? 'md' : 'lg'}
-                          color="inherit"
-                        />
-                        {hasPending && (
-                          <StatusDot
-                            variant={n.key === 'me' ? 'warning' : 'accent'}
-                            label={n.key === 'me' ? 'Dues pending' : 'Tasks pending'}
-                          />
-                        )}
-                      </HStack>
-                      <Text
-                        size={isVeryNarrow || isLargeText ? 'xsm' : 'sm'}
+    <LayoutFooter padding={0} role="navigation" label="Main">
+      <VStack paddingInline={isVeryNarrow ? 2 : 3} paddingBlockStart={1} paddingBlockEnd={2} hAlign="center">
+        <Card
+          variant={reducedTransparency ? 'dock-shell-solid' : 'dock-shell'}
+          padding={1}
+          width="100%"
+          maxWidth={420}
+        >
+          <Grid columns={5} gap={0.5} width="100%">
+            {NAV.map((n) => {
+              const isSelected = activeKey === n.key;
+              const isAtTabRoot = path === n.href.slice(1);
+              const hasCasesDot = n.key === 'cases' && caseTasks > 0;
+              const hasDuesDot = n.key === 'me' && duesCount > 0;
+              const hasPending = hasCasesDot || hasDuesDot;
+              const accessibleLabel = hasCasesDot
+                ? `${n.label}, ${caseTasks} action${caseTasks === 1 ? '' : 's'} waiting`
+                : hasDuesDot
+                  ? `${n.label}, ${duesCount} month${duesCount === 1 ? '' : 's'} due`
+                  : n.label;
+              return (
+                <Button
+                  key={n.key}
+                  href={n.href}
+                  width="100%"
+                  variant={isSelected ? 'dock-tab-active' : 'dock-tab'}
+                  label={accessibleLabel}
+                  aria-current={isSelected ? 'page' : undefined}
+                  onClick={isAtTabRoot ? scrollToTop : undefined}
+                >
+                  <VStack gap={0.5} hAlign="center" vAlign="center">
+                    <HStack gap={0} vAlign="start" hAlign="center">
+                      <Icon
+                        icon={n.icon}
+                        size={isVeryNarrow ? 'md' : 'lg'}
                         color="inherit"
-                        weight={isSelected ? 'semibold' : 'medium'}
-                        textWrap="nowrap"
-                      >
-                        {n.label}
-                      </Text>
-                    </VStack>
-                  </ClickableCard>
-                );
-              })}
-            </Grid>
-          </Card>
+                      />
+                      {hasPending && (
+                        <StatusDot
+                          variant="warning"
+                          label={hasDuesDot ? 'Dues due' : 'Action needed'}
+                        />
+                      )}
+                    </HStack>
+                    <Text
+                      size={isVeryNarrow ? '3xs' : '2xs'}
+                      color="inherit"
+                      weight={isSelected ? 'semibold' : 'medium'}
+                      textWrap="nowrap"
+                    >
+                      {n.label}
+                    </Text>
+                  </VStack>
+                </Button>
+              );
+            })}
+          </Grid>
         </Card>
       </VStack>
     </LayoutFooter>

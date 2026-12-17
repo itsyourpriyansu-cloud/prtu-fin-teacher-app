@@ -421,6 +421,36 @@ export const prtuTheme = {
         "paddingLeft": "4px",
         "paddingRight": "4px",
         "boxShadow": "none"
+      },
+      "variant:dock-tab": {
+        "borderRadius": "9999px",
+        "backgroundColor": "transparent",
+        "color": "var(--color-text-secondary)",
+        "borderWidth": "0px",
+        "boxShadow": "none",
+        "minHeight": "56px",
+        "paddingTop": "4px",
+        "paddingBottom": "4px",
+        "paddingLeft": "2px",
+        "paddingRight": "2px",
+        ":active": {
+          "transform": "scale(0.96)"
+        }
+      },
+      "variant:dock-tab-active": {
+        "borderRadius": "9999px",
+        "backgroundColor": "light-dark(#E9E9EE, #3A3A3C)",
+        "color": "var(--color-text-accent)",
+        "borderWidth": "0px",
+        "boxShadow": "none",
+        "minHeight": "56px",
+        "paddingTop": "4px",
+        "paddingBottom": "4px",
+        "paddingLeft": "2px",
+        "paddingRight": "2px",
+        ":active": {
+          "transform": "scale(0.96)"
+        }
       }
     },
     "badge": {
@@ -772,6 +802,8 @@ export const prtuTheme = {
         "borderStyle": "solid",
         "borderColor": "var(--color-border)",
         "boxShadow": "var(--shadow-med)",
+        "minHeight": "64px",
+        "overflow": "hidden",
         "@dark": {
           "boxShadow": "none"
         }
@@ -785,6 +817,8 @@ export const prtuTheme = {
         "borderStyle": "solid",
         "borderColor": "var(--color-border)",
         "boxShadow": "var(--shadow-med)",
+        "minHeight": "64px",
+        "overflow": "hidden",
         "@dark": {
           "boxShadow": "none"
         }
@@ -1207,6 +1241,7 @@ export const prtuTheme = {
         },
         "value": {
           "tokens": {
+            "--font-size-3xs": "0.6875rem",
             "--font-size-3xl": "1.5rem",
             "--font-size-4xl": "1.75rem",
             "--font-size-5xl": "2.125rem"

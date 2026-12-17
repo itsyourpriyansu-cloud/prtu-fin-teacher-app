@@ -475,12 +475,13 @@ export function PageTitle({title, subtitle, action}: {title: string; subtitle?: 
     navCtx.setState({inlineTitle: title, isTitleCollapsed: false});
     const el = sentinelRef.current;
     if (!el || typeof IntersectionObserver === 'undefined') return;
+    const scrollRoot = el.closest('.astryx-layout-content');
     const io = new IntersectionObserver(
       (entries) => {
         const entry = entries[0];
         navCtx.setState({isTitleCollapsed: !entry.isIntersecting});
       },
-      {threshold: 0},
+      {root: scrollRoot, threshold: 0},
     );
     io.observe(el);
     return () => {
@@ -491,13 +492,14 @@ export function PageTitle({title, subtitle, action}: {title: string; subtitle?: 
   }, [isPhone, Boolean(navCtx), title]);
 
   if (isPhone) {
+    const showInlineAction = Boolean(action) && !navCtx?.state.trailingAction;
     return (
-      <VStack gap={navCtx ? 1 : 3} hAlign="stretch">
+      <VStack gap={showInlineAction ? 3 : 1} hAlign="stretch">
         <VStack gap={0.5}>
           <Heading ref={sentinelRef} level={1} textWrap="balance">{title}</Heading>
           {subtitle && <Text type="supporting" color="secondary" textWrap="pretty">{subtitle}</Text>}
         </VStack>
-        {!navCtx && action}
+        {showInlineAction && action}
       </VStack>
     );
   }

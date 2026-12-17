@@ -30,8 +30,12 @@ function Root() {
 
   return (
     <Theme theme={themes[defaultThemeSlug]} mode={themeMode}>
-      {/* inset clears the top navigation bar so toasts never cover the notification bell or avatar */}
-      <ToastViewport position="topEnd" maxVisible={isPhone ? 2 : 3} inset={{top: 64}}>
+      {/* C29: bottom above tab bar on phones (max 1); top-right clearing nav bar on desktop */}
+      <ToastViewport
+        position={isPhone ? 'bottomEnd' : 'topEnd'}
+        maxVisible={isPhone ? 1 : 3}
+        inset={isPhone ? {bottom: 84} : {top: 64}}
+      >
         <App />
       </ToastViewport>
     </Theme>
