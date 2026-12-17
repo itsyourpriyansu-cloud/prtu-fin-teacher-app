@@ -1,8 +1,9 @@
-import {useState} from 'react';
+import {type ReactNode, useState} from 'react';
 import {Avatar} from '@astryxdesign/core/Avatar';
 import {Badge} from '@astryxdesign/core/Badge';
 import {Button} from '@astryxdesign/core/Button';
 import {Card} from '@astryxdesign/core/Card';
+import {ClickableCard} from '@astryxdesign/core/ClickableCard';
 import {Divider} from '@astryxdesign/core/Divider';
 import {EmptyState} from '@astryxdesign/core/EmptyState';
 import {Grid} from '@astryxdesign/core/Grid';
@@ -15,27 +16,46 @@ import {ProgressBar} from '@astryxdesign/core/ProgressBar';
 import {StatusDot} from '@astryxdesign/core/StatusDot';
 import {Text} from '@astryxdesign/core/Text';
 import {Token} from '@astryxdesign/core/Token';
+import {VisuallyHidden} from '@astryxdesign/core/VisuallyHidden';
 import {
   AccountLock,
+  AccountWallet1,
   BasicAdd,
   BasicCheck,
   BasicCheckCircle,
   BasicImageUpload,
   CommunityClipboardCheck,
   CommunityClipboardClock,
+  CommunityFiles,
   CommunityHeart,
   CommunityThumbDown,
   CommunityThumbUp,
   CurrencyCoinRupee,
+  FundReceiptLines,
   FundScale,
   FundSupportMoney,
   TradeChevronRight,
 } from 'finicon';
 import {LedgerRow, TransactionReceiptSheet} from './Ledger';
 import {PaySheet} from './Members';
-import {canViewPollResults, CATEGORY_LABEL, getSettings, inr, lastPoll, monthKey, tally, tasksFor, type TaskKind} from '../domain';
+import {canViewPollResults, CATEGORY_LABEL, getSettings, inr, lastPoll, monthKey, ROLE_LABEL, tally, tasksFor, type TaskKind} from '../domain';
 import {act, derive} from '../store';
-import {ago, CATEGORY_PHOTO, MemberAvatar, photo, RoleToken, TreasuryBento, useMobileLayout} from '../ui';
+import {
+  ago,
+  CATEGORY_PHOTO,
+  formatShortDate,
+  FundCard,
+  IconPlate,
+  MemberAvatar,
+  photo,
+  PollCard,
+  RoleToken,
+  SectionHeader,
+  StatPair,
+  TreasuryBento,
+  useMobileLayout,
+  useMobileNavBar,
+} from '../ui';
 import type {Case, DB, LedgerEntry, Member, Vote} from '../types';
 
 const VOTE_LABEL: Record<Vote, string> = {yes: 'Yes', no: 'No', na: 'N/A'};
@@ -51,7 +71,7 @@ const TASK_STYLE: Record<TaskKind, {icon: IconType; context: string}> = {
   handover: {icon: CommunityHeart, context: 'Ready for handover'},
 };
 
-export function Home({db, me}: {db: DB; me: Member}) {
+export function Home({db, me, headerBell}: {db: DB; me: Member; headerBell?: ReactNode}) {
   const {balance, byId, status} = derive(db);
   const {isPhone} = useMobileLayout();
   const cfg = getSettings(db);
@@ -60,19 +80,257 @@ export function Home({db, me}: {db: DB; me: Member}) {
   const [paying, setPaying] = useState(false);
   const [receipt, setReceipt] = useState<LedgerEntry | null>(null);
 
+  useMobileNavBar({hideBar: isPhone});
+
   const activeCount = [...status.values()].filter((s) => s.active).length;
   const activePct = db.members.length ? Math.round((activeCount / db.members.length) * 100) : 0;
-  const thisMonthEntries = db.ledger.filter((e) => e.type === 'subscription' && e.month === monthKey());
+  const thisMonthKey = monthKey();
+  const thisMonthEntries = db.ledger.filter((e) => e.type === 'subscription' && e.month === thisMonthKey);
   const thisMonth = thisMonthEntries.reduce((s, e) => s + e.amount, 0);
+  const thisMonthDisbursed = db.ledger.filter((e) => e.type === 'disbursement' && e.at.slice(0, 7) === thisMonthKey);
+  const thisMonthOut = thisMonthDisbursed.reduce((s, e) => s + -e.amount, 0);
   const paidMonthPct = db.members.length ? Math.round((thisMonthEntries.length / db.members.length) * 100) : 0;
   const disbursedEntries = db.ledger.filter((e) => e.type === 'disbursement');
   const disbursed = -disbursedEntries.reduce((s, e) => s + e.amount, 0);
   const polls = db.cases.filter((c) => c.status === 'polling');
+  const nowIso = new Date().toISOString();
+  const unvotedOpenPolls = polls
+    .filter((c) => {
+      const p = lastPoll(c);
+      return Boolean(p && nowIso < p.endsAt && st.active && c.memberId !== me.id && !p.votes[me.id]);
+    })
+    .sort((a, b) => (lastPoll(a)?.endsAt ?? '').localeCompare(lastPoll(b)?.endsAt ?? ''));
+  const featuredPoll = unvotedOpenPolls[0];
+  const homeTasks = featuredPoll
+    ? tasks.filter((t) => !(t.kind === 'vote' && t.caseId === featuredPoll.id))
+    : tasks;
+  const latestEntry = db.ledger[db.ledger.length - 1];
   const supportedPct = db.members.length ? Math.max(10, Math.round((db.cases.length / db.members.length) * 100)) : 10;
   const streakPct = Math.min(100, Math.round((st.streak / Math.max(1, cfg.activeAfter)) * 100));
   const recent = db.ledger.slice(-4).reverse();
   const hasOpenCase = db.cases.some((c) => c.memberId === me.id && c.status !== 'closed');
   const chevron = <Icon icon={TradeChevronRight} size="sm" color="secondary" />;
+
+  if (isPhone) {
+    const canRecord = me.role === 'treasurer' || me.role === 'admin';
+    const duesTotal = st.dues.length * cfg.fee;
+    const hasDues = st.dues.length > 0;
+    const hasUnvoted = unvotedOpenPolls.length > 0;
+
+    return (
+      <VStack gap={5}>
+        <VisuallyHidden>
+          <Heading level={1}>Home</Heading>
+        </VisuallyHidden>
+
+        {/* C03 Greeting header */}
+        <HStack gap={3} vAlign="center" hAlign="between">
+          <HStack gap={3} vAlign="center">
+            <MemberAvatar id={me.id} name={me.name} size="md" href="#/me" tooltip={false} />
+            <VStack gap={0}>
+              <Text size="sm" color="secondary">Namaste,</Text>
+              <HStack gap={1} vAlign="center" wrap="wrap">
+                <Text weight="semibold">{me.name}</Text>
+                <Text size="sm" color="secondary">
+                  · {me.role !== 'member' ? ROLE_LABEL[me.role] : me.school}
+                </Text>
+              </HStack>
+            </VStack>
+          </HStack>
+          {headerBell}
+        </HStack>
+
+        {/* C05 Fund Card */}
+        <FundCard
+          balance={balance}
+          monthDelta={thisMonth - thisMonthOut}
+          activeCount={activeCount}
+          updatedAgo={latestEntry ? ago(latestEntry.at) : undefined}
+        />
+
+        {/* C06 Quick actions 2x2 */}
+        <Grid columns={{minWidth: 152, max: 2}} gap={2}>
+          <ClickableCard
+            variant="quick-tile"
+            padding={4}
+            label={
+              hasDues
+                ? `Pay dues, ${inr(duesTotal)} due for ${st.dues.length} month${st.dues.length === 1 ? '' : 's'}`
+                : 'Pay dues, all paid'
+            }
+            onClick={hasDues ? () => setPaying(true) : undefined}
+            href={hasDues ? undefined : '#/me'}
+          >
+            <VStack gap={2} hAlign="start">
+              <IconPlate icon={CurrencyCoinRupee} tone={hasDues ? 'warning' : 'accent'} shape="tile" size={40} />
+              <VStack gap={0.5}>
+                <Text weight="semibold">Pay dues</Text>
+                <Text type="supporting" color={hasDues ? 'warning' : 'secondary'} maxLines={2}>
+                  {hasDues ? `${inr(duesTotal)} due · ${st.dues.length} mo` : 'All paid ✓'}
+                </Text>
+              </VStack>
+            </VStack>
+          </ClickableCard>
+
+          <ClickableCard
+            variant="quick-tile"
+            padding={4}
+            label="Raise a case, ask the fund for help"
+            href="#/cases/new"
+          >
+            <VStack gap={2} hAlign="start">
+              <IconPlate icon={CommunityFiles} tone="accent" shape="tile" size={40} />
+              <VStack gap={0.5}>
+                <Text weight="semibold">Raise a case</Text>
+                <Text type="supporting" color="secondary" maxLines={2}>
+                  Ask the fund for help
+                </Text>
+              </VStack>
+            </VStack>
+          </ClickableCard>
+
+          <ClickableCard
+            variant="quick-tile"
+            padding={4}
+            label={
+              polls.length > 0
+                ? `Vote, ${polls.length} poll${polls.length === 1 ? '' : 's'} open`
+                : 'Vote, no open polls'
+            }
+            href={featuredPoll ? `#/cases/${featuredPoll.id}` : '#/cases'}
+          >
+            <VStack gap={2} hAlign="start">
+              <IconPlate icon={CommunityThumbUp} tone={hasUnvoted ? 'warning' : 'accent'} shape="tile" size={40} />
+              <VStack gap={0.5}>
+                <Text weight="semibold">Vote</Text>
+                <Text type="supporting" color={hasUnvoted ? 'warning' : 'secondary'} maxLines={2}>
+                  {polls.length > 0 ? `${polls.length} poll${polls.length === 1 ? '' : 's'} open` : 'No open polls'}
+                </Text>
+              </VStack>
+            </VStack>
+          </ClickableCard>
+
+          {canRecord ? (
+            <ClickableCard
+              variant="quick-tile"
+              padding={4}
+              label="Record payment, mark a member's dues"
+              href="#/members"
+            >
+              <VStack gap={2} hAlign="start">
+                <IconPlate icon={AccountWallet1} tone="accent" shape="tile" size={40} />
+                <VStack gap={0.5}>
+                  <Text weight="semibold">Record payment</Text>
+                  <Text type="supporting" color="secondary" maxLines={2}>
+                    Mark a member’s dues
+                  </Text>
+                </VStack>
+              </VStack>
+            </ClickableCard>
+          ) : (
+            <ClickableCard
+              variant="quick-tile"
+              padding={4}
+              label="Fund ledger, every rupee in the open"
+              href="#/ledger"
+            >
+              <VStack gap={2} hAlign="start">
+                <IconPlate icon={FundReceiptLines} tone="accent" shape="tile" size={40} />
+                <VStack gap={0.5}>
+                  <Text weight="semibold">Fund ledger</Text>
+                  <Text type="supporting" color="secondary" maxLines={2}>
+                    Every rupee, in the open
+                  </Text>
+                </VStack>
+              </VStack>
+            </ClickableCard>
+          )}
+        </Grid>
+
+        {/* C13 Needs you (max 3, excluding featured poll so no poll appears twice) */}
+        {homeTasks.length > 0 && (
+          <VStack gap={2}>
+            <SectionHeader title="Needs you" count={homeTasks.length} actionLabel="See all" actionHref="#/cases" />
+            <Card variant="group" padding={0}>
+              <List hasDividers>
+                {homeTasks.slice(0, 3).map((t, i) => {
+                  const kase = t.caseId ? db.cases.find((x) => x.id === t.caseId) : undefined;
+                  const kasePoll = kase ? lastPoll(kase) : undefined;
+                  const meta = TASK_STYLE[t.kind];
+                  const isDues = t.kind === 'dues';
+                  return (
+                    <ListItem
+                      key={`${t.href}-${i}`}
+                      align="center"
+                      startContent={<IconPlate icon={meta.icon} tone="warning" shape="circle" size={40} />}
+                      label={<Text weight="semibold" maxLines={1}>{kase ? `${t.cta} · Case #${kase.no}` : t.text}</Text>}
+                      description={
+                        <Text type="supporting" color="secondary" maxLines={1}>
+                          {kase
+                            ? `${CATEGORY_LABEL[kase.category]} · ${kasePoll && t.kind === 'vote' ? `closes ${ago(kasePoll.endsAt)}` : meta.context}`
+                            : (t.sub ?? meta.context)}
+                        </Text>
+                      }
+                      endContent={<Token size="sm" color="verb" label={t.cta} />}
+                      onClick={isDues ? () => setPaying(true) : undefined}
+                      href={isDues ? undefined : t.href}
+                    />
+                  );
+                })}
+              </List>
+            </Card>
+          </VStack>
+        )}
+
+        {/* C14 One featured unvoted poll */}
+        {featuredPoll && (
+          <VStack gap={2}>
+            <SectionHeader title="Voting closes soon" actionLabel="All cases" actionHref="#/cases" />
+            <PollCard
+              c={featuredPoll}
+              applicant={byId.get(featuredPoll.memberId)}
+              me={me}
+              isActiveMember={st.active}
+              activeAfter={cfg.activeAfter}
+              eligibleCount={activeCount}
+            />
+          </VStack>
+        )}
+
+        {/* C17 This month */}
+        <VStack gap={2}>
+          <SectionHeader title="This month" />
+          <StatPair
+            left={{
+              label: 'Paid in',
+              value: inr(thisMonth),
+              sub: `${thisMonthEntries.length} payment${thisMonthEntries.length === 1 ? '' : 's'}`,
+            }}
+            right={{
+              label: 'Paid out',
+              value: inr(thisMonthOut),
+              sub: `${thisMonthDisbursed.length} case${thisMonthDisbursed.length === 1 ? '' : 's'}`,
+            }}
+          />
+        </VStack>
+
+        {/* C10 Recent activity × 4 */}
+        <VStack gap={2}>
+          <SectionHeader title="Recent activity" actionLabel="Full ledger" actionHref="#/ledger" />
+          <Card variant="group" padding={0}>
+            <List hasDividers>
+              {recent.map((e) => (
+                <LedgerRow key={e.id} db={db} e={e} when={formatShortDate(e.at)} onSelect={() => setReceipt(e)} />
+              ))}
+            </List>
+          </Card>
+        </VStack>
+
+        <PaySheet isOpen={paying} onClose={() => setPaying(false)} member={me} dues={st.dues} fee={cfg.fee} isSelf />
+        <TransactionReceiptSheet db={db} entry={receipt} onClose={() => setReceipt(null)} />
+      </VStack>
+    );
+  }
 
   const quickAction =
     st.dues.length > 0 ? (

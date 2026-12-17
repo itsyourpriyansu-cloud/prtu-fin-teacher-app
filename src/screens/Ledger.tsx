@@ -1,4 +1,5 @@
-import {useState} from 'react';
+import {useEffect, useMemo, useRef, useState} from 'react';
+import {AspectRatio} from '@astryxdesign/core/AspectRatio';
 import {Avatar} from '@astryxdesign/core/Avatar';
 import {Badge} from '@astryxdesign/core/Badge';
 import {BottomSheet} from '@astryxdesign/core/BottomSheet';
@@ -20,6 +21,7 @@ import {Selector} from '@astryxdesign/core/Selector';
 import {Text} from '@astryxdesign/core/Text';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {Token} from '@astryxdesign/core/Token';
+import {useTheme} from '@astryxdesign/core/theme';
 import {
   BasicCheckCircle,
   BasicCopy,
@@ -31,7 +33,27 @@ import {
 } from 'finicon';
 import {addMonths, CATEGORY_LABEL, inr, monthKey} from '../domain';
 import {derive, toast} from '../store';
-import {CATEGORY_PHOTO, date, DualLineChartCard, IconPlate, LogoMark, MemberAvatar, monthlyCashflowSeries, PageTitle, photo, StatusPill, TreasuryBento, useMobileLayout} from '../ui';
+import {
+  CATEGORY_PHOTO,
+  date,
+  DualLineChartCard,
+  FilterChips,
+  FiltersSheet,
+  formatShortDate,
+  FundCard,
+  IconPlate,
+  LogoMark,
+  MemberAvatar,
+  monthlyCashflowSeries,
+  PageTitle,
+  photo,
+  SearchField,
+  StatPair,
+  StatusPill,
+  TreasuryBento,
+  useMobileLayout,
+  useMobileNavBar,
+} from '../ui';
 import type {DB, LedgerEntry} from '../types';
 
 type Filter = 'all' | 'subscription' | 'disbursement';
@@ -87,13 +109,16 @@ function csvCell(v: string | number) {
 
 export function Ledger({db}: {db: DB}) {
   const {balance, byId} = derive(db);
-  const {isPhone, isVeryNarrow, isLargeText} = useMobileLayout();
+  const {isPhone} = useMobileLayout();
   const [filter, setFilter] = useState<Filter>('all');
   const [period, setPeriod] = useState<Period>('all');
   const [modeFilter, setModeFilter] = useState<ModeFilter>('all');
+  const [selectedMonth, setSelectedMonth] = useState<string | null>(null);
   const [q, setQ] = useState('');
   const [limit, setLimit] = useState(40);
   const [selected, setSelected] = useState<LedgerEntry | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const loadMoreRef = useRef<HTMLButtonElement | null>(null);
 
   const sum = (t: LedgerEntry['type']) => db.ledger.filter((e) => e.type === t).reduce((s, e) => s + e.amount, 0);
   const term = q.trim().toLowerCase();
@@ -104,6 +129,7 @@ export function Ledger({db}: {db: DB}) {
     .filter((e) => {
       if (filter !== 'all' && e.type !== filter) return false;
       const entryMonth = e.month ?? e.at.slice(0, 7);
+      if (selectedMonth && entryMonth !== selectedMonth) return false;
       if (period === 'month' && entryMonth !== thisMonth) return false;
       if (period === 'quarter' && entryMonth < threeMonthsAgo) return false;
       if (modeFilter !== 'all' && detectPaymentMode(e) !== modeFilter) return false;
@@ -115,8 +141,27 @@ export function Ledger({db}: {db: DB}) {
     .reverse();
 
   const visibleRows = rows.slice(0, limit);
+  const hasMore = rows.length > limit;
 
-  // Segregate transactions into GPay / PhonePe-style monthly statement sections
+  // S07: infinite load (+40 on same limit state) via IntersectionObserver on phones
+  useEffect(() => {
+    if (!isPhone || !hasMore) return;
+    const el = loadMoreRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const scrollRoot = el.closest('.astryx-layout-content');
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setLimit((cur) => cur + 40);
+        }
+      },
+      {root: scrollRoot, rootMargin: '200px'},
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [isPhone, hasMore, visibleRows.length]);
+
+  // Segregate transactions into monthly statement sections
   const grouped: {key: string; entries: LedgerEntry[]; credit: number; debit: number}[] = [];
   const byMonth = new Map<string, (typeof grouped)[number]>();
   for (const e of visibleRows) {
@@ -136,6 +181,7 @@ export function Ledger({db}: {db: DB}) {
     setFilter('all');
     setPeriod('all');
     setModeFilter('all');
+    setSelectedMonth(null);
     setQ('');
     setLimit(40);
   };
@@ -168,6 +214,24 @@ export function Ledger({db}: {db: DB}) {
     toast({text: `Exported ${rows.length} ledger row${rows.length === 1 ? '' : 's'} to CSV`, tone: 'success', uniqueId: 'export-csv'});
   };
 
+  const navExportButton = useMemo(
+    () =>
+      isPhone ? (
+        <IconButton
+          label="Export CSV"
+          tooltip="Export CSV"
+          variant="secondary"
+          size="md"
+          icon={<Icon icon={BasicDownload} />}
+          isDisabled={rows.length === 0}
+          onClick={exportCsv}
+        />
+      ) : undefined,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [isPhone, rows.length, filter, period, modeFilter, selectedMonth, q],
+  );
+  useMobileNavBar({trailingAction: navExportButton});
+
   const opening = sum('opening');
   const paidIn = sum('subscription');
   const paidOut = -sum('disbursement');
@@ -178,12 +242,211 @@ export function Ledger({db}: {db: DB}) {
   const thisMonthIn = db.ledger
     .filter((e) => e.type === 'subscription' && e.month === thisMonth)
     .reduce((s, e) => s + e.amount, 0);
+  const thisMonthOut = db.ledger
+    .filter((e) => e.type === 'disbursement' && e.at.slice(0, 7) === thisMonth)
+    .reduce((s, e) => s + -e.amount, 0);
   const cashflow = monthlyCashflowSeries(db.ledger, 6);
   const sixMoIn = cashflow.reduce((s, x) => s + x.inflow, 0);
   const sixMoOut = cashflow.reduce((s, x) => s + x.outflow, 0);
 
+  const rangePaidIn = rows.filter((e) => e.type === 'subscription').reduce((s, e) => s + e.amount, 0);
+  const rangePaidOut = rows.filter((e) => e.type === 'disbursement').reduce((s, e) => s + -e.amount, 0);
+  const hasSheetFilters = period !== 'all' || modeFilter !== 'all';
+  const activeRemovable = [
+    ...(selectedMonth
+      ? [{
+          key: 'month',
+          label: `${formatMonthGroup(selectedMonth).month} ${formatMonthGroup(selectedMonth).year}`,
+          onRemove: () => { setSelectedMonth(null); setLimit(40); },
+        }]
+      : []),
+    ...(period !== 'all'
+      ? [{
+          key: 'period',
+          label: PERIOD_OPTIONS.find((p) => p.value === period)?.label ?? period,
+          onRemove: () => { setPeriod('all'); setLimit(40); },
+        }]
+      : []),
+    ...(modeFilter !== 'all'
+      ? [{
+          key: 'mode',
+          label: modeFilter,
+          onRemove: () => { setModeFilter('all'); setLimit(40); },
+        }]
+      : []),
+  ];
+
+  if (isPhone) {
+    return (
+      <VStack gap={4}>
+        <PageTitle title="Ledger" />
+
+        {/* C05 Compact Fund Card */}
+        <FundCard
+          balance={balance}
+          monthDelta={thisMonthIn - thisMonthOut}
+          isCompact
+        />
+
+        {/* C17 Paid in / Paid out for selected range */}
+        <StatPair
+          left={{label: 'Paid in', value: inr(rangePaidIn)}}
+          right={{label: 'Paid out', value: inr(rangePaidOut)}}
+        />
+
+        {/* C35 6-month paired bar chart (tap month to filter) */}
+        <SixMonthBarsCard
+          series={cashflow}
+          totalIn={sixMoIn}
+          totalOut={sixMoOut}
+          selectedMonth={selectedMonth}
+          onSelectMonth={(mk) => {
+            setSelectedMonth((cur) => (cur === mk ? null : mk));
+            setLimit(40);
+          }}
+        />
+
+        {/* C19 Search + C18 Filter chips + FiltersSheet */}
+        <VStack gap={2}>
+          <SearchField
+            label="Search ledger"
+            placeholder="Search by name, note or UTR"
+            value={q}
+            onChange={(val) => { setQ(val); setLimit(40); }}
+          />
+          <FilterChips
+            label="Filter transactions"
+            options={[
+              {value: 'all', label: 'All'},
+              {value: 'subscription', label: 'Paid in'},
+              {value: 'disbursement', label: 'Paid out'},
+            ]}
+            value={filter}
+            onChange={(v) => { setFilter(v as Filter); setLimit(40); }}
+            onOpenFilters={() => setFiltersOpen(true)}
+            hasActiveFilters={hasSheetFilters}
+            activeRemovable={activeRemovable}
+          />
+        </VStack>
+
+        {/* Grouped monthly statement with sticky month headers */}
+        {grouped.length ? (
+          <VStack gap={4} hAlign="stretch">
+            {grouped.map((g) => {
+              const {year, month} = formatMonthGroup(g.key);
+              return (
+                <VStack key={g.key} gap={2}>
+                  <Card variant="sticky-header" padding={2}>
+                    <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
+                      <Text size="xsm" weight="semibold" color="secondary" hasTabularNumbers>
+                        {month.toUpperCase()} {year}
+                      </Text>
+                      <Text size="xsm" color="secondary" hasTabularNumbers>
+                        {g.credit > 0 ? `+${inr(g.credit)}` : ''}
+                        {g.credit > 0 && g.debit > 0 ? ' · ' : ''}
+                        {g.debit > 0 ? `−${inr(g.debit)}` : ''}
+                      </Text>
+                    </HStack>
+                  </Card>
+
+                  <Card variant="group" padding={0}>
+                    <List hasDividers>
+                      {g.entries.map((e) => (
+                        <LedgerRow
+                          key={e.id}
+                          db={db}
+                          e={e}
+                          when={formatShortDate(e.at)}
+                          onSelect={() => setSelected(e)}
+                        />
+                      ))}
+                    </List>
+                  </Card>
+                </VStack>
+              );
+            })}
+
+            {hasMore && (
+              <Button
+                ref={loadMoreRef}
+                variant="secondary"
+                size="lg"
+                width="full"
+                label={`Load more (${rows.length - limit} remaining)`}
+                onClick={() => setLimit((cur) => cur + 40)}
+              />
+            )}
+          </VStack>
+        ) : (
+          <Card variant="group" padding={6}>
+            <EmptyState
+              isCompact
+              title={term ? 'No matching payments' : 'No transactions in this range'}
+              description={term ? 'Check the name, note or UTR.' : 'Try switching the transaction type, payment mode, or time range.'}
+              actions={(term || filter !== 'all' || period !== 'all' || modeFilter !== 'all' || selectedMonth) && <Button label="Clear filters" variant="secondary" onClick={resetFilters} />}
+            />
+          </Card>
+        )}
+
+        {/* Collapsed Where the money went summary */}
+        <Card variant="group" padding={4}>
+          <Collapsible
+            defaultIsOpen={false}
+            trigger={
+              <VStack gap={0.5}>
+                <Text weight="semibold">Where the money went</Text>
+                <Text type="supporting" color="secondary" hasTabularNumbers>
+                  {balancePct}% reserve · {inr(paidOut)} disbursed
+                </Text>
+              </VStack>
+            }
+          >
+            <VStack paddingBlockStart={3}>
+              <List hasDividers>
+                <ListItem label="Opening corpus" endContent={<Text weight="semibold" hasTabularNumbers>{inr(opening)}</Text>} />
+                <ListItem label="Total paid in" endContent={<Text weight="semibold" color="success" hasTabularNumbers>+{inr(paidIn)}</Text>} />
+                <ListItem label="Total disbursed" endContent={<Text weight="semibold" hasTabularNumbers>−{inr(paidOut)}</Text>} />
+                <ListItem label="Current reserve" endContent={<Text weight="semibold" hasTabularNumbers>{inr(balance)} ({balancePct}%)</Text>} />
+              </List>
+            </VStack>
+          </Collapsible>
+        </Card>
+
+        <FiltersSheet
+          isOpen={filtersOpen}
+          onClose={() => setFiltersOpen(false)}
+          resultCount={rows.length}
+          hasActiveFilters={hasSheetFilters}
+          onReset={() => {
+            setPeriod('all');
+            setModeFilter('all');
+            setLimit(40);
+          }}
+          sections={[
+            {
+              key: 'period',
+              label: 'Time range',
+              value: period,
+              onChange: (v) => { setPeriod(v as Period); setLimit(40); },
+              options: PERIOD_OPTIONS,
+            },
+            {
+              key: 'mode',
+              label: 'Payment mode',
+              value: modeFilter,
+              onChange: (v) => { setModeFilter(v as ModeFilter); setLimit(40); },
+              options: MODE_FILTER_OPTIONS,
+            },
+          ]}
+        />
+
+        <TransactionReceiptSheet db={db} entry={selected} onClose={() => setSelected(null)} />
+      </VStack>
+    );
+  }
+
   return (
-    <VStack gap={isPhone ? 5 : 6}>
+    <VStack gap={6}>
       <PageTitle
         title="Ledger"
         subtitle="Every rupee, in the open"
@@ -191,8 +454,7 @@ export function Ledger({db}: {db: DB}) {
           <Button
             label="Export CSV"
             variant="secondary"
-            size={isPhone ? 'lg' : 'md'}
-            width={isPhone ? 'full' : undefined}
+            size="md"
             icon={<Icon icon={BasicDownload} />}
             isDisabled={rows.length === 0}
             onClick={exportCsv}
@@ -239,53 +501,19 @@ export function Ledger({db}: {db: DB}) {
           {label: 'Paid out', value: inr(paidOut), pct: paidOutPct},
           {label: 'Paid in', value: inr(paidIn), pct: paidInPct},
         ]}
-        mobileCollapsibleCharts={{
-          title: 'Fund allocation chart',
-          summary: `${balancePct}% reserve · ${inr(balance)} available`,
-        }}
       />
 
-      {isPhone ? (
-        <Card padding={4} elevation="low">
-          <Collapsible
-            defaultIsOpen={false}
-            trigger={
-              <VStack gap={0.5}>
-                <Text weight="semibold">6-month collections &amp; payouts</Text>
-                <Text type="supporting" color="secondary" textWrap="pretty">
-                  +{inr(sixMoIn)} received · −{inr(sixMoOut)} disbursed
-                </Text>
-              </VStack>
-            }
-          >
-            <VStack paddingBlockStart={3}>
-              <DualLineChartCard
-                title="Collections & payouts"
-                subtitle="6-month subscription inflows vs welfare disbursements"
-                primaryLabel="Subscriptions"
-                primaryValue={inr(sixMoIn)}
-                primaryDelta="6 mo"
-                secondaryLabel="Payouts"
-                secondaryValue={inr(sixMoOut)}
-                secondaryDelta={sixMoOut > 0 ? 'Disbursed' : undefined}
-                series={cashflow}
-              />
-            </VStack>
-          </Collapsible>
-        </Card>
-      ) : (
-        <DualLineChartCard
-          title="Collections & payouts"
-          subtitle="6-month subscription inflows vs welfare disbursements"
-          primaryLabel="Subscriptions"
-          primaryValue={inr(sixMoIn)}
-          primaryDelta="6 mo"
-          secondaryLabel="Payouts"
-          secondaryValue={inr(sixMoOut)}
-          secondaryDelta={sixMoOut > 0 ? 'Disbursed' : undefined}
-          series={cashflow}
-        />
-      )}
+      <DualLineChartCard
+        title="Collections & payouts"
+        subtitle="6-month subscription inflows vs welfare disbursements"
+        primaryLabel="Subscriptions"
+        primaryValue={inr(sixMoIn)}
+        primaryDelta="6 mo"
+        secondaryLabel="Payouts"
+        secondaryValue={inr(sixMoOut)}
+        secondaryDelta={sixMoOut > 0 ? 'Disbursed' : undefined}
+        series={cashflow}
+      />
 
       <VStack gap={3}>
         <TextInput
@@ -303,46 +531,25 @@ export function Ledger({db}: {db: DB}) {
           <SegmentedControlItem value="subscription" label="Paid in" />
           <SegmentedControlItem value="disbursement" label="Paid out" />
         </SegmentedControl>
-        {isPhone ? (
-          <Grid columns={isVeryNarrow || isLargeText ? 1 : 2} gap={2}>
-            <Selector
-              label="Time range"
-              value={period}
-              onChange={(v) => { if (v) { setPeriod(v as Period); setLimit(40); } }}
-              options={PERIOD_OPTIONS}
-              presentation="adaptive"
-              width="100%"
-            />
-            <Selector
-              label="Payment mode"
-              value={modeFilter}
-              onChange={(v) => { if (v) { setModeFilter(v as ModeFilter); setLimit(40); } }}
-              options={MODE_FILTER_OPTIONS}
-              presentation="adaptive"
-              width="100%"
-            />
-          </Grid>
-        ) : (
-          <HStack gap={2} wrap="wrap" vAlign="center">
-            <Token size="sm" label="All time" color={period === 'all' ? 'blue' : 'default'} onClick={() => { setPeriod('all'); setLimit(40); }} />
-            <Token size="sm" label="This month" color={period === 'month' ? 'blue' : 'default'} onClick={() => { setPeriod('month'); setLimit(40); }} />
-            <Token size="sm" label="Last 3 months" color={period === 'quarter' ? 'blue' : 'default'} onClick={() => { setPeriod('quarter'); setLimit(40); }} />
-            <Divider orientation="vertical" />
-            {(['UPI', 'IMPS', 'Bank transfer'] as const).map((m) => {
-              const active = modeFilter === m;
-              return (
-                <Token
-                  key={m}
-                  size="sm"
-                  label={m}
-                  color={active ? 'blue' : 'default'}
-                  onClick={() => { setModeFilter(active ? 'all' : m); setLimit(40); }}
-                  onRemove={active ? () => { setModeFilter('all'); setLimit(40); } : undefined}
-                />
-              );
-            })}
-          </HStack>
-        )}
+        <HStack gap={2} wrap="wrap" vAlign="center">
+          <Token size="sm" label="All time" color={period === 'all' ? 'blue' : 'default'} onClick={() => { setPeriod('all'); setLimit(40); }} />
+          <Token size="sm" label="This month" color={period === 'month' ? 'blue' : 'default'} onClick={() => { setPeriod('month'); setLimit(40); }} />
+          <Token size="sm" label="Last 3 months" color={period === 'quarter' ? 'blue' : 'default'} onClick={() => { setPeriod('quarter'); setLimit(40); }} />
+          <Divider orientation="vertical" />
+          {(['UPI', 'IMPS', 'Bank transfer'] as const).map((m) => {
+            const active = modeFilter === m;
+            return (
+              <Token
+                key={m}
+                size="sm"
+                label={m}
+                color={active ? 'blue' : 'default'}
+                onClick={() => { setModeFilter(active ? 'all' : m); setLimit(40); }}
+                onRemove={active ? () => { setModeFilter('all'); setLimit(40); } : undefined}
+              />
+            );
+          })}
+        </HStack>
       </VStack>
 
       {grouped.length ? (
@@ -404,7 +611,7 @@ export function Ledger({db}: {db: DB}) {
             );
           })}
 
-          {rows.length > limit && (
+          {hasMore && (
             <Button
               variant="secondary"
               label={`Show more (${rows.length - limit} remaining)`}
@@ -425,6 +632,126 @@ export function Ledger({db}: {db: DB}) {
 
       <TransactionReceiptSheet db={db} entry={selected} onClose={() => setSelected(null)} />
     </VStack>
+  );
+}
+
+/** C35 Last 6 months paired bar chart (in = success, out = neutral); tappable months filter the list. */
+function SixMonthBarsCard({
+  series,
+  totalIn,
+  totalOut,
+  selectedMonth,
+  onSelectMonth,
+}: {
+  series: {key: string; label: string; inflow: number; outflow: number}[];
+  totalIn: number;
+  totalOut: number;
+  selectedMonth: string | null;
+  onSelectMonth: (monthKey: string) => void;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const {token, mode} = useTheme();
+  const sig = series.map((s) => `${s.key}:${s.inflow}:${s.outflow}`).join('|');
+  const summaryText = `${inr(totalIn)} in · ${inr(totalOut)} out since ${series[0]?.label ?? ''}`;
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !series.length) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const W = 360;
+    const H = 96;
+    canvas.width = W * dpr;
+    canvas.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+
+    const maxVal = Math.max(1000, ...series.map((s) => Math.max(s.inflow, s.outflow)));
+    const green = token('--color-success') || '#34C759';
+    const neutral = mode === 'dark' ? 'rgba(174, 174, 178, 0.55)' : 'rgba(94, 94, 99, 0.35)';
+    const dimGreen = mode === 'dark' ? 'rgba(48, 209, 88, 0.32)' : 'rgba(52, 199, 89, 0.28)';
+    const dimNeutral = mode === 'dark' ? 'rgba(174, 174, 178, 0.20)' : 'rgba(94, 94, 99, 0.16)';
+
+    const colW = W / series.length;
+    const barW = Math.min(14, Math.floor((colW - 14) / 2));
+    const padT = 8;
+    const padB = 6;
+    const plotH = H - padT - padB;
+
+    series.forEach((s, i) => {
+      const cx = colW * i + colW / 2;
+      const active = !selectedMonth || selectedMonth === s.key;
+      const inH = s.inflow > 0 ? Math.max(6, (s.inflow / maxVal) * plotH) : 3;
+      const outH = s.outflow > 0 ? Math.max(6, (s.outflow / maxVal) * plotH) : 3;
+
+      ctx.fillStyle = active ? green : dimGreen;
+      ctx.beginPath();
+      ctx.roundRect(cx - barW - 2, H - padB - inH, barW, inH, 4);
+      ctx.fill();
+
+      ctx.fillStyle = active ? neutral : dimNeutral;
+      ctx.beginPath();
+      ctx.roundRect(cx + 2, H - padB - outH, barW, outH, 4);
+      ctx.fill();
+    });
+  }, [sig, series, selectedMonth, token, mode]);
+
+  return (
+    <Card variant="group" padding={4}>
+      <VStack gap={3}>
+        <VStack gap={0.5}>
+          <HStack gap={2} vAlign="center" hAlign="between">
+            <Text weight="semibold">Last 6 months</Text>
+            {selectedMonth && (
+              <Button
+                label="All months"
+                variant="section-link"
+                size="sm"
+                onClick={() => onSelectMonth(selectedMonth)}
+              />
+            )}
+          </HStack>
+          <Text id="ledger-6m-summary" type="supporting" color="secondary" hasTabularNumbers>
+            {summaryText}
+          </Text>
+        </VStack>
+
+        <AspectRatio ratio={360 / 96} fit="contain">
+          <canvas
+            ref={canvasRef}
+            width={360}
+            height={96}
+            role="img"
+            aria-label={`Last 6 months cashflow: ${summaryText}`}
+            aria-describedby="ledger-6m-summary"
+          />
+        </AspectRatio>
+
+        <Grid columns={series.length} gap={0.5}>
+          {series.map((s) => {
+            const isSelected = selectedMonth === s.key;
+            const shortMo = s.label.slice(0, 3);
+            return (
+              <Button
+                key={s.key}
+                label={`${shortMo}: ${inr(s.inflow)} in, ${inr(s.outflow)} out`}
+                variant={isSelected ? 'primary' : 'ghost'}
+                size="sm"
+                width="full"
+                aria-pressed={isSelected}
+                onClick={() => onSelectMonth(s.key)}
+              >
+                <Text size="2xs" weight={isSelected ? 'semibold' : 'medium'} color="inherit" textWrap="nowrap">
+                  {shortMo}
+                </Text>
+              </Button>
+            );
+          })}
+        </Grid>
+      </VStack>
+    </Card>
   );
 }
 

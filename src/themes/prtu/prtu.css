@@ -1921,19 +1921,22 @@
   }
 
   .astryx-card[data-variant="sticky-glass"] {
-    border-radius: 0px;
+    border-radius: var(--radius-container);
     background-color: var(--prtu-glass-bg);
     backdrop-filter: var(--prtu-glass-blur);
     -webkit-backdrop-filter: var(--prtu-glass-blur);
-    border-top-width: 0.5px;
-    border-top-style: solid;
-    border-top-color: var(--color-border);
-    box-shadow: none;
-    --_card-radius: 0px;
-    --_container-radius-top-left: 0px;
-    --_container-radius-top-right: 0px;
-    --_container-radius-bottom-right: 0px;
-    --_container-radius-bottom-left: 0px;
+    border-width: 0.5px;
+    border-style: solid;
+    border-color: var(--color-border);
+    box-shadow: var(--shadow-low);
+    position: sticky;
+    bottom: 0px;
+    z-index: 10;
+    --_card-radius: var(--radius-container);
+    --_container-radius-top-left: var(--radius-container);
+    --_container-radius-top-right: var(--radius-container);
+    --_container-radius-bottom-right: var(--radius-container);
+    --_container-radius-bottom-left: var(--radius-container);
     --_container-radius-start-start: initial;
     --_container-radius-start-end: initial;
     --_container-radius-end-start: initial;
@@ -1941,19 +1944,22 @@
   }
 
   .astryx-card[data-variant="sticky-glass-solid"] {
-    border-radius: 0px;
+    border-radius: var(--radius-container);
     background-color: var(--color-background-card);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
-    border-top-width: 0.5px;
-    border-top-style: solid;
-    border-top-color: var(--color-border);
-    box-shadow: none;
-    --_card-radius: 0px;
-    --_container-radius-top-left: 0px;
-    --_container-radius-top-right: 0px;
-    --_container-radius-bottom-right: 0px;
-    --_container-radius-bottom-left: 0px;
+    border-width: 0.5px;
+    border-style: solid;
+    border-color: var(--color-border);
+    box-shadow: var(--shadow-low);
+    position: sticky;
+    bottom: 0px;
+    z-index: 10;
+    --_card-radius: var(--radius-container);
+    --_container-radius-top-left: var(--radius-container);
+    --_container-radius-top-right: var(--radius-container);
+    --_container-radius-bottom-right: var(--radius-container);
+    --_container-radius-bottom-left: var(--radius-container);
     --_container-radius-start-start: initial;
     --_container-radius-start-end: initial;
     --_container-radius-end-start: initial;

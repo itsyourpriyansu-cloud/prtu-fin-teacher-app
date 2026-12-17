@@ -165,3 +165,14 @@ npx astryx doctor --built dist
 - New features (real SMS, real UPI, Apple Pay/Google Pay buttons, backend).
 - Desktop layout redesign.
 - A custom font download.
+
+## Deviations
+
+Where a design spec and the existing app code or Astryx v0.7.24 API differed, code behaviour was preserved as required:
+
+1. **Phone C01 top bar (`App.tsx`):** Astryx `TopNav` moves `startContent` and `centerContent` into its mobile drawer below the breakpoint (`npx astryx component TopNav --detail full`). On phones, `Shell` passes a 3-region `HStack` directly into `AppShell topNav` so the leading back button and centered inline collapsed title render reliably in the bar while keeping safe-area insets and `AppShell` glass scroll variants. Desktop continues to use `<TopNav>`.
+2. **Closed Astryx theme prop sets (`prtuTheme.ts`):** `Link.color`, `TextInput.size`, and `NumberInput.size` are closed prop sets in Astryx v0.7.24. Instead of custom prop values that trigger theme-build warnings, C08 section links use `Button variant="section-link"`, C19 search fields use `TextInput size="lg"`, and C26 amount fields use `NumberInput size="lg"`.
+3. **Me C07 action row (`Me.tsx`, S12):** Omitted the `? Help` tile shown in the S12 wireframe because no Help route or screen exists in the app. The row renders `Pay` (when `dues > 0`), `History` (`#/ledger`), and `Card QR` (toggles QR face on `MemberSignatureCard`).
+4. **Login demo accounts (`Login.tsx`, S01):** Each demo row is a single interactive control (fixing F-04) that fills the teacher's mobile number and enters the OTP step with `123456` prefilled, matching the primary S01 build note.
+5. **New case relation picker (`Cases.tsx`, S05):** Used vertical `RadioList` for `"Who is it for?"` rather than horizontal because Astryx `RadioList orientation="horizontal"` does not wrap across lines at 390 px / 320 px with 7 relation choices.
+6. **Member detail payments (`Members.tsx`, S10):** Added a read-only `Payments` list of up to 5 recent subscription entries from existing `db.ledger` (opening `TransactionReceiptSheet`), matching the S10 wireframe without introducing any new domain logic.

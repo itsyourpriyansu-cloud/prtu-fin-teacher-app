@@ -66,6 +66,7 @@ import {
   TradeSearchZoomOut,
 } from 'finicon';
 import {addMonths, canViewPollResults, CATEGORY_LABEL, caseLabel, inr, lastPoll, monthKey, ROLE_LABEL, tally, uid} from './domain';
+export {caseLabel};
 import {memberAvatarUri} from './avatars';
 import {act, toast, useStore} from './store';
 import type {Case, Category, Doc, LedgerEntry, Member, Role, Vote} from './types';
@@ -221,10 +222,27 @@ export function PhotoBanner({
 }: {
   id: string;
   ratio?: number;
-  children: ReactNode;
+  children?: ReactNode;
   alt?: string;
   isPriority?: boolean;
 }) {
+  const media = (
+    <AspectRatio ratio={ratio} fit="cover">
+      <img
+        src={photo(id)}
+        alt={alt}
+        loading={isPriority ? 'eager' : 'lazy'}
+        decoding="async"
+      />
+    </AspectRatio>
+  );
+  if (!children) {
+    return (
+      <Card variant="group" padding={0}>
+        {media}
+      </Card>
+    );
+  }
   return (
     <Card padding={0}>
       <Overlay
@@ -233,14 +251,7 @@ export function PhotoBanner({
         scrim="dark"
         content={<MediaTheme mode="dark">{children}</MediaTheme>}
       >
-        <AspectRatio ratio={ratio} fit="cover">
-          <img
-            src={photo(id)}
-            alt={alt}
-            loading={isPriority ? 'eager' : 'lazy'}
-            decoding="async"
-          />
-        </AspectRatio>
+        {media}
       </Overlay>
     </Card>
   );
@@ -1536,14 +1547,16 @@ export function StickyActions({
   const reducedTransparency = useReducedTransparency();
   const {isVeryNarrow} = useMobileLayout();
   return (
-    <Card variant={reducedTransparency ? 'sticky-glass-solid' : 'sticky-glass'} padding={isVeryNarrow ? 3 : 4}>
+    <Card variant={reducedTransparency ? 'sticky-glass-solid' : 'sticky-glass'} padding={isVeryNarrow ? 3 : 4} width="100%">
       {secondary ? (
-        <Grid columns={{minWidth: 136, max: 2}} gap={2}>
+        <Grid columns={{minWidth: 136, max: 2}} gap={2} width="100%">
           {secondary}
           {primary}
         </Grid>
       ) : (
-        primary
+        <VStack width="100%" hAlign="stretch">
+          {primary}
+        </VStack>
       )}
     </Card>
   );

@@ -1,28 +1,57 @@
-import {useState, type FormEvent} from 'react';
+import {useMemo, useState, type FormEvent} from 'react';
+import {AlertDialog} from '@astryxdesign/core/AlertDialog';
 import {Avatar} from '@astryxdesign/core/Avatar';
 import {Badge} from '@astryxdesign/core/Badge';
 import {Banner} from '@astryxdesign/core/Banner';
 import {Button} from '@astryxdesign/core/Button';
 import {Card} from '@astryxdesign/core/Card';
+import {ClickableCard} from '@astryxdesign/core/ClickableCard';
 import {EmptyState} from '@astryxdesign/core/EmptyState';
 import {FileInput} from '@astryxdesign/core/FileInput';
 import {Grid} from '@astryxdesign/core/Grid';
 import {Heading} from '@astryxdesign/core/Heading';
 import {Icon} from '@astryxdesign/core/Icon';
+import {IconButton} from '@astryxdesign/core/IconButton';
 import {HStack, VStack} from '@astryxdesign/core/Layout';
 import {List, ListItem} from '@astryxdesign/core/List';
 import {NumberInput} from '@astryxdesign/core/NumberInput';
+import {RadioList, RadioListItem} from '@astryxdesign/core/RadioList';
 import {Selector} from '@astryxdesign/core/Selector';
 import {Tab, TabList} from '@astryxdesign/core/TabList';
 import {Text} from '@astryxdesign/core/Text';
 import {TextArea} from '@astryxdesign/core/TextArea';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {Token} from '@astryxdesign/core/Token';
-import {AccountLock, BasicAdd, TradeChevronRight} from 'finicon';
-import {CATEGORY_LABEL, getSettings, inr, tasksFor, type CaseInput} from '../domain';
+import {VisuallyHidden} from '@astryxdesign/core/VisuallyHidden';
+import {AccountLock, BasicAdd} from 'finicon';
+import {CATEGORY_LABEL, getSettings, inr, lastPoll, tasksFor, type CaseInput} from '../domain';
 import {act, derive, getDB} from '../store';
-import {asFiles, BackLink, BentoKpiCard, CATEGORY_ICON, CATEGORY_PHOTO, CaseStatus, CategoryToken, date, PageTitle, photo, PhotoBanner, toDocs, useMobileLayout} from '../ui';
-import type {Category, DB, Member} from '../types';
+import {
+  asFiles,
+  BackLink,
+  BentoKpiCard,
+  caseLabel,
+  caseTone,
+  CATEGORY_ICON,
+  CATEGORY_PHOTO,
+  CaseStatus,
+  CategoryToken,
+  date,
+  FilterChips,
+  FiltersSheet,
+  PageTitle,
+  photo,
+  PhotoBanner,
+  SearchField,
+  StatPair,
+  StatusPill,
+  StickyActions,
+  SuccessState,
+  toDocs,
+  useMobileLayout,
+  useMobileNavBar,
+} from '../ui';
+import type {Case, Category, DB, Member} from '../types';
 
 const FILTERS = [
   {key: 'all', label: 'All', badge: 'neutral'},
@@ -41,18 +70,61 @@ const SORT_OPTIONS = [
 ];
 
 const CATEGORIES = Object.keys(CATEGORY_LABEL) as Category[];
-const CATEGORY_FILTER_OPTIONS = [
-  {value: 'all', label: 'All categories'},
-  ...CATEGORIES.map((c) => ({value: c, label: CATEGORY_LABEL[c]})),
-];
+const CATEGORY_SHORT: Record<Category, string> = {
+  medical: 'Medical',
+  accident: 'Accident',
+  death: 'Funeral',
+  education: 'Education',
+  marriage: 'Marriage',
+  calamity: 'Calamity',
+  other: 'Other',
+};
+
+function caseRowStatus(c: Case, needsMyAction: boolean): {label: string; tone: ReturnType<typeof caseTone>} {
+  if (needsMyAction) {
+    return {
+      label: c.status === 'polling' ? 'Your vote needed' : 'Review needed',
+      tone: 'warning',
+    };
+  }
+  if (c.status === 'polling') {
+    const p = lastPoll(c);
+    if (p) {
+      const days = Math.max(0, Math.ceil((new Date(p.endsAt).getTime() - Date.now()) / 86_400_000));
+      return {
+        label: days > 0 ? `Voting open · ${days}d left` : 'Voting open',
+        tone: 'accent',
+      };
+    }
+  }
+  return {label: caseLabel(c), tone: caseTone(c)};
+}
 
 export function Cases({db, me}: {db: DB; me: Member}) {
   const {byId, status} = derive(db);
-  const {isPhone, isVeryNarrow, isLargeText} = useMobileLayout();
+  const {isPhone} = useMobileLayout();
   const [filter, setFilter] = useState<Filter>('all');
   const [category, setCategory] = useState<Category | 'all'>('all');
   const [sort, setSort] = useState<SortKey>('newest');
   const [q, setQ] = useState('');
+  const [filtersOpen, setFiltersOpen] = useState(false);
+
+  const navAddButton = useMemo(
+    () =>
+      isPhone ? (
+        <IconButton
+          label="New case"
+          tooltip="New case"
+          variant="secondary"
+          size="md"
+          icon={<Icon icon={BasicAdd} />}
+          href="#/cases/new"
+        />
+      ) : undefined,
+    [isPhone],
+  );
+  useMobileNavBar({trailingAction: navAddButton});
+
   const mineTasks = new Set(tasksFor(db, me, status.get(me.id)!).map((t) => t.href));
 
   const counts: Record<Filter, number> = {
@@ -67,6 +139,7 @@ export function Cases({db, me}: {db: DB; me: Member}) {
   const pollingCount = db.cases.filter((c) => c.status === 'polling').length;
   const completedCount = db.cases.filter((c) => c.closedAs === 'completed').length;
   const activeAsk = openCases.reduce((s, c) => s + c.amount, 0);
+  const disbursedTotal = db.ledger.filter((e) => e.type === 'disbursement').reduce((s, e) => s + -e.amount, 0);
 
   const list = db.cases
     .filter((c) => {
@@ -88,8 +161,19 @@ export function Cases({db, me}: {db: DB; me: Member}) {
   const resetAll = () => {
     setQ('');
     setCategory('all');
+    setSort('newest');
     setFilter('all');
   };
+
+  const hasSheetFilters = category !== 'all' || sort !== 'newest';
+  const activeRemovable = [
+    ...(category !== 'all'
+      ? [{key: 'category', label: CATEGORY_LABEL[category], onRemove: () => setCategory('all')}]
+      : []),
+    ...(sort !== 'newest'
+      ? [{key: 'sort', label: SORT_OPTIONS.find((s) => s.value === sort)?.label ?? sort, onRemove: () => setSort('newest')}]
+      : []),
+  ];
 
   const emptyAction =
     q || category !== 'all' ? <Button label="Clear filters" variant="secondary" onClick={resetAll} />
@@ -97,8 +181,140 @@ export function Cases({db, me}: {db: DB; me: Member}) {
     : filter !== 'all' ? <Button label="Show all cases" variant="secondary" onClick={() => setFilter('all')} />
     : undefined;
 
+  if (isPhone) {
+    return (
+      <VStack gap={3}>
+        <PageTitle title="Cases" />
+
+        <VStack gap={2}>
+          <SearchField
+            label="Search cases"
+            placeholder="Search cases, names or #no"
+            value={q}
+            onChange={setQ}
+          />
+          <FilterChips
+            label="Filter cases"
+            options={FILTERS.map((f) => ({value: f.key, label: f.label, count: counts[f.key]}))}
+            value={filter}
+            onChange={(v) => setFilter(v as Filter)}
+            onOpenFilters={() => setFiltersOpen(true)}
+            hasActiveFilters={hasSheetFilters}
+            activeRemovable={activeRemovable}
+          />
+        </VStack>
+
+        <StatPair
+          left={{label: 'Open requests', value: String(counts.open), sub: `${pollingCount} voting`}}
+          right={{label: 'Disbursed', value: inr(disbursedTotal), sub: `${completedCount} completed`}}
+        />
+
+        {list.length ? (
+          <Card variant="group" padding={0}>
+            <List hasDividers>
+              {list.map((c) => {
+                const applicant = byId.get(c.memberId);
+                const needsMyAction = mineTasks.has(`#/cases/${c.id}`);
+                const stPill = caseRowStatus(c, needsMyAction);
+                return (
+                  <ListItem
+                    key={c.id}
+                    align="start"
+                    startContent={
+                      <Avatar
+                        src={photo(CATEGORY_PHOTO[c.category])}
+                        name={CATEGORY_LABEL[c.category]}
+                        shape="rounded"
+                        size={48}
+                        tooltip={false}
+                      />
+                    }
+                    label={
+                      <Text weight="semibold" maxLines={2}>
+                        {c.title}
+                      </Text>
+                    }
+                    description={
+                      <VStack gap={1.5}>
+                        <HStack gap={1} vAlign="center" wrap="wrap">
+                          <Text type="supporting" color="secondary" hasTabularNumbers>
+                            #{c.no} ·
+                          </Text>
+                          <Icon icon={CATEGORY_ICON[c.category]} size="xsm" color="secondary" />
+                          <Text type="supporting" color="secondary" textWrap="pretty">
+                            {CATEGORY_SHORT[c.category]} · {applicant?.name ?? 'Member'}
+                          </Text>
+                        </HStack>
+                        <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
+                          <StatusPill tone={stPill.tone} label={stPill.label} isPulsing={c.status === 'polling'} />
+                          <Text weight="semibold" color="primary" hasTabularNumbers textWrap="nowrap">
+                            {inr(c.amount)}
+                          </Text>
+                        </HStack>
+                      </VStack>
+                    }
+                    href={`#/cases/${c.id}`}
+                  />
+                );
+              })}
+            </List>
+          </Card>
+        ) : (
+          <Card variant="group" padding={6}>
+            <EmptyState
+              isCompact
+              title={q || category !== 'all' ? 'No matching cases' : 'No cases here'}
+              description={
+                q ? `No cases match "${q.trim()}".`
+                : category !== 'all' ? `No ${CATEGORY_LABEL[category].toLowerCase()} cases in this tab.`
+                : filter === 'action' ? 'Nothing needs your action right now.'
+                : filter === 'mine' ? 'You have not raised any welfare case yet.'
+                : 'Try another filter.'
+              }
+              actions={emptyAction}
+            />
+          </Card>
+        )}
+
+        <FiltersSheet
+          isOpen={filtersOpen}
+          onClose={() => setFiltersOpen(false)}
+          resultCount={list.length}
+          hasActiveFilters={hasSheetFilters}
+          onReset={() => {
+            setCategory('all');
+            setSort('newest');
+          }}
+          sections={[
+            {
+              key: 'category',
+              label: 'Category',
+              value: category,
+              onChange: (v) => setCategory(v as Category | 'all'),
+              options: [
+                {value: 'all', label: 'All categories'},
+                ...CATEGORIES.map((cat) => ({
+                  value: cat,
+                  label: CATEGORY_LABEL[cat],
+                  icon: CATEGORY_ICON[cat],
+                })),
+              ],
+            },
+            {
+              key: 'sort',
+              label: 'Sort by',
+              value: sort,
+              onChange: (v) => setSort(v as SortKey),
+              options: SORT_OPTIONS,
+            },
+          ]}
+        />
+      </VStack>
+    );
+  }
+
   return (
-    <VStack gap={isPhone ? 4 : 5}>
+    <VStack gap={5}>
       <PageTitle
         title="Cases"
         subtitle={`${counts.open} in progress · ${counts.closed} closed`}
@@ -106,15 +322,14 @@ export function Cases({db, me}: {db: DB; me: Member}) {
           <Button
             label="New case"
             variant="primary"
-            size={isPhone ? 'lg' : 'md'}
-            width={isPhone ? 'full' : undefined}
+            size="md"
             icon={<Icon icon={BasicAdd} />}
             href="#/cases/new"
           />
         }
       />
 
-      <Grid columns={isPhone && (isVeryNarrow || isLargeText) ? 1 : 2} gap={3}>
+      <Grid columns={2} gap={3}>
         <BentoKpiCard
           item={{
             label: 'In progress',
@@ -135,65 +350,39 @@ export function Cases({db, me}: {db: DB; me: Member}) {
         />
       </Grid>
 
-      {isPhone ? (
-        <VStack gap={3}>
-          <TextInput label="Search cases" isLabelHidden type="search" startIcon="search" placeholder="Search applicant, title, or case #" value={q} onChange={setQ} hasClear />
-          <Grid columns={isVeryNarrow || isLargeText ? 1 : 2} gap={2}>
-            <Selector
-              label="Category"
-              value={category}
-              onChange={(v) => v && setCategory(v as Category | 'all')}
-              options={CATEGORY_FILTER_OPTIONS}
-              presentation="adaptive"
-              width="100%"
-            />
-            <Selector
-              label="Sort by"
-              value={sort}
-              onChange={(v) => v && setSort(v as SortKey)}
-              options={SORT_OPTIONS}
-              presentation="adaptive"
-              width="100%"
-            />
-          </Grid>
-        </VStack>
-      ) : (
-        <>
-          <Grid columns={{minWidth: 200, max: 2}} gap={3}>
-            <TextInput label="Search cases" isLabelHidden type="search" startIcon="search" placeholder="Search by applicant, title, category or #" value={q} onChange={setQ} hasClear />
-            <Selector
-              label="Sort cases"
-              isLabelHidden
-              value={sort}
-              onChange={(v) => v && setSort(v as SortKey)}
-              options={SORT_OPTIONS}
-            />
-          </Grid>
+      <Grid columns={{minWidth: 200, max: 2}} gap={3}>
+        <TextInput label="Search cases" isLabelHidden type="search" startIcon="search" placeholder="Search by applicant, title, category or #" value={q} onChange={setQ} hasClear />
+        <Selector
+          label="Sort cases"
+          isLabelHidden
+          value={sort}
+          onChange={(v) => v && setSort(v as SortKey)}
+          options={SORT_OPTIONS}
+        />
+      </Grid>
 
-          <HStack gap={2} wrap="wrap" vAlign="center">
+      <HStack gap={2} wrap="wrap" vAlign="center">
+        <Token
+          size="sm"
+          label="All categories"
+          color={category === 'all' ? 'blue' : 'default'}
+          onClick={() => setCategory('all')}
+        />
+        {CATEGORIES.map((cat) => {
+          const isSelected = category === cat;
+          return (
             <Token
+              key={cat}
               size="sm"
-              label="All categories"
-              color={category === 'all' ? 'blue' : 'default'}
-              onClick={() => setCategory('all')}
+              label={CATEGORY_LABEL[cat]}
+              color={isSelected ? 'blue' : 'default'}
+              icon={<Icon icon={CATEGORY_ICON[cat]} size="xsm" color="inherit" />}
+              onClick={() => setCategory(isSelected ? 'all' : cat)}
+              onRemove={isSelected ? () => setCategory('all') : undefined}
             />
-            {CATEGORIES.map((cat) => {
-              const isSelected = category === cat;
-              return (
-                <Token
-                  key={cat}
-                  size="sm"
-                  label={CATEGORY_LABEL[cat]}
-                  color={isSelected ? 'blue' : 'default'}
-                  icon={<Icon icon={CATEGORY_ICON[cat]} size="xsm" color="inherit" />}
-                  onClick={() => setCategory(isSelected ? 'all' : cat)}
-                  onRemove={isSelected ? () => setCategory('all') : undefined}
-                />
-              );
-            })}
-          </HStack>
-        </>
-      )}
+          );
+        })}
+      </HStack>
 
       <TabList value={filter} onChange={(v) => setFilter(v as Filter)} edge="bleed" hasDivider>
         {FILTERS.map((f) => (
@@ -213,56 +402,35 @@ export function Cases({db, me}: {db: DB; me: Member}) {
               return (
                 <ListItem
                   key={c.id}
-                  align={isPhone ? 'start' : 'center'}
+                  align="center"
                   label={
                     <Text weight="semibold" textWrap="pretty">
                       {c.title}
                     </Text>
                   }
                   description={
-                    isPhone ? (
-                      <VStack gap={1.5}>
-                        <HStack gap={2} vAlign="center" wrap="wrap">
-                          <Text weight="bold" color="primary" hasTabularNumbers textWrap="nowrap">
-                            {inr(c.amount)}
-                          </Text>
-                          <CaseStatus c={c} />
-                        </HStack>
-                        <HStack gap={2} vAlign="center" wrap="wrap">
-                          <CategoryToken category={c.category} />
-                          <Text type="supporting" color="secondary" textWrap="pretty">
-                            {applicant?.name ?? 'Member'} · #{c.no} · {date(c.createdAt)}
-                          </Text>
-                        </HStack>
-                      </VStack>
-                    ) : (
-                      <VStack gap={1}>
-                        <HStack gap={2} vAlign="center" wrap="wrap">
-                          <CategoryToken category={c.category} />
-                          <Text type="supporting" color="secondary">{applicant?.name ?? 'Member'}</Text>
-                        </HStack>
-                        <CaseStatus c={c} />
-                      </VStack>
-                    )
+                    <VStack gap={1}>
+                      <HStack gap={2} vAlign="center" wrap="wrap">
+                        <CategoryToken category={c.category} />
+                        <Text type="supporting" color="secondary">{applicant?.name ?? 'Member'}</Text>
+                      </HStack>
+                      <CaseStatus c={c} />
+                    </VStack>
                   }
                   startContent={
                     <Avatar
                       src={photo(CATEGORY_PHOTO[c.category])}
                       name={CATEGORY_LABEL[c.category]}
                       shape="rounded"
-                      size={isPhone ? 'md' : 'lg'}
+                      size="lg"
                       tooltip={false}
                     />
                   }
                   endContent={
-                    isPhone ? (
-                      <Icon icon={TradeChevronRight} size="sm" color="secondary" />
-                    ) : (
-                      <VStack gap={0.5} hAlign="end">
-                        <Text weight="semibold" hasTabularNumbers textWrap="nowrap">{inr(c.amount)}</Text>
-                        <Text type="supporting" color="secondary" textWrap="nowrap">#{c.no} · {date(c.createdAt)}</Text>
-                      </VStack>
-                    )
+                    <VStack gap={0.5} hAlign="end">
+                      <Text weight="semibold" hasTabularNumbers textWrap="nowrap">{inr(c.amount)}</Text>
+                      <Text type="supporting" color="secondary" textWrap="nowrap">#{c.no} · {date(c.createdAt)}</Text>
+                    </VStack>
                   }
                   href={`#/cases/${c.id}`}
                 />
@@ -296,14 +464,48 @@ const err = (message?: string) => (message ? {type: 'error' as const, message} :
 
 export function NewCase({db, me}: {db: DB; me: Member}) {
   const {status, balance} = derive(db);
-  const {isPhone} = useMobileLayout();
+  const {isPhone, isVeryNarrow} = useMobileLayout();
   const cfg = getSettings(db);
   const st = status.get(me.id)!;
   const open = db.cases.find((c) => c.memberId === me.id && c.status !== 'closed');
-  const [v, setV] = useState<Omit<CaseInput, 'docs'>>({title: '', category: 'medical', beneficiary: me.name, relation: 'Self', amount: 0, description: ''});
+  const [v, setV] = useState<Omit<CaseInput, 'docs'>>({
+    title: '',
+    category: 'medical',
+    beneficiary: me.name,
+    relation: 'Self',
+    amount: 0,
+    description: '',
+  });
   const [files, setFiles] = useState<File[]>([]);
   const [er, setEr] = useState<Errors>({});
   const [busy, setBusy] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [submitted, setSubmitted] = useState<{id: string; no: number; title: string; amount: number} | null>(null);
+
+  const isDirty = Boolean(
+    v.title.trim() ||
+    v.amount > 0 ||
+    v.description.trim() ||
+    files.length > 0 ||
+    v.relation !== 'Self' ||
+    v.category !== 'medical' ||
+    (v.beneficiary.trim() && v.beneficiary.trim() !== me.name),
+  );
+
+  const requestCancel = () => {
+    if (submitted || !isDirty) {
+      location.hash = '#/cases';
+      return;
+    }
+    setConfirmDiscard(true);
+  };
+
+  useMobileNavBar({
+    backHref: '#/cases',
+    backLabel: 'Cases',
+    onBack: isPhone ? requestCancel : undefined,
+    inlineTitle: 'New case',
+  });
 
   const set = <K extends keyof typeof v>(k: K, val: (typeof v)[K]) => {
     setV((x) => ({...x, [k]: val}));
@@ -314,7 +516,7 @@ export function NewCase({db, me}: {db: DB; me: Member}) {
     setV((x) => {
       let beneficiary = x.beneficiary;
       if (rel !== 'Self' && beneficiary === me.name) beneficiary = '';
-      if (rel === 'Self' && !beneficiary.trim()) beneficiary = me.name;
+      if (rel === 'Self') beneficiary = me.name;
       return {...x, relation: rel, beneficiary};
     });
     setEr((prev) => ({...prev, beneficiary: undefined}));
@@ -337,35 +539,81 @@ export function NewCase({db, me}: {db: DB; me: Member}) {
     setBusy(true);
     const docs = await toDocs(files, 'request', me.id);
     setBusy(false);
-    if (act({type: 'createCase', input: {...v, docs}}, 'Case submitted to the President & Secretary')) location.hash = `/cases/${getDB().cases[0].id}`; // reducer prepends the new case
+    if (act({type: 'createCase', input: {...v, docs}}, 'Case submitted to the President & Secretary')) {
+      const created = getDB().cases[0]; // reducer prepends the new case
+      setSubmitted({id: created.id, no: created.no, title: created.title, amount: created.amount});
+    }
   };
 
   const blocked = !st.active
     ? `Only active members can raise a case. You have ${st.streak} of ${cfg.activeAfter} continuous months paid.`
     : open ? `You already have an open case (#${open.no}). You can raise a new one once it is closed.` : '';
 
+  if (submitted) {
+    return (
+      <VStack gap={4}>
+        <Card variant="group" padding={5}>
+          <SuccessState
+            title={`Case #${submitted.no} submitted`}
+            subtitle={`${submitted.title} · ${inr(submitted.amount)} sent to the President & Secretary for review.`}
+            doneLabel="Done"
+            onDone={() => {
+              location.hash = '#/cases';
+            }}
+            secondaryLabel="View case"
+            secondaryHref={`#/cases/${submitted.id}`}
+          />
+        </Card>
+      </VStack>
+    );
+  }
+
   return (
-    <VStack gap={5}>
-      <BackLink href="#/cases" label="Cases" />
-      <PageTitle title="New case" subtitle="Ask the welfare fund for support" />
+    <VStack gap={isPhone ? 4 : 5}>
+      {isPhone ? (
+        <VisuallyHidden>
+          <Heading level={1}>New case</Heading>
+        </VisuallyHidden>
+      ) : (
+        <>
+          <BackLink href="#/cases" label="Cases" onBack={requestCancel} />
+          <PageTitle title="New case" subtitle="Ask the welfare fund for support" />
+        </>
+      )}
+
       {blocked ? (
-        <Card padding={6}>
+        <Card variant="group" padding={6}>
           <EmptyState
             icon={<Icon icon={AccountLock} size="lg" />}
             title="You can't raise a case yet"
             description={blocked}
-            actions={open ? <Button label={`Open case #${open.no}`} variant="secondary" href={`#/cases/${open.id}`} /> : <Button label="Pay dues" variant="primary" href="#/me" />}
+            actions={
+              open ? (
+                <Button label={`Open case #${open.no}`} variant="secondary" href={`#/cases/${open.id}`} />
+              ) : (
+                <Button label="Pay dues" variant="primary" href="#/me" />
+              )
+            }
           />
         </Card>
       ) : (
         <form onSubmit={submit} noValidate>
           <VStack gap={isPhone ? 4 : 5}>
-            <PhotoBanner id={CATEGORY_PHOTO[v.category]} ratio={isPhone ? 16 / 7 : 3} alt={CATEGORY_LABEL[v.category]} isPriority>
-              <VStack gap={0.5}>
-                <Text weight="semibold" color="inherit">{CATEGORY_LABEL[v.category]}</Text>
-                <Text type="supporting" color="inherit">Up to {inr(max)} available from the welfare fund</Text>
-              </VStack>
-            </PhotoBanner>
+            {/* S05 / F-13: How it works banner FIRST */}
+            <Banner
+              status="info"
+              title="How it works"
+              description={`President & Secretary review → active members vote for ${cfg.pollDays} day${cfg.pollDays === 1 ? '' : 's'} (passes at >50% Yes) → both sanction → Treasurer disburses.`}
+            />
+
+            {!isPhone && (
+              <PhotoBanner id={CATEGORY_PHOTO[v.category]} ratio={3} alt={CATEGORY_LABEL[v.category]} isPriority>
+                <VStack gap={0.5}>
+                  <Text weight="semibold" color="inherit">{CATEGORY_LABEL[v.category]}</Text>
+                  <Text type="supporting" color="inherit">Up to {inr(max)} available from the welfare fund</Text>
+                </VStack>
+              </PhotoBanner>
+            )}
 
             {errorCount > 1 && (
               <Banner
@@ -375,109 +623,35 @@ export function NewCase({db, me}: {db: DB; me: Member}) {
               />
             )}
 
-            {isPhone ? (
-              <>
-                <Card padding={4} elevation="low">
-                  <VStack gap={4}>
-                    <Heading level={2}>1. Request details</Heading>
-                    <TextInput
-                      label="Title"
-                      htmlName="title"
-                      value={v.title}
-                      onChange={(x) => set('title', x)}
-                      placeholder="e.g. Heart surgery for father"
-                      status={err(er.title)}
-                      isRequired
-                    />
-                    <Selector
-                      label="Category"
-                      value={v.category}
-                      onChange={(x) => x && set('category', x as Category)}
-                      options={Object.entries(CATEGORY_LABEL).map(([value, label]) => ({value, label}))}
-                      presentation="adaptive"
-                      width="100%"
-                    />
-                    <Selector
-                      label="Relation to beneficiary"
-                      value={v.relation}
-                      onChange={(x) => x && setRelation(x)}
-                      options={RELATIONS}
-                      presentation="adaptive"
-                      width="100%"
-                    />
-                    <TextInput
-                      label="Beneficiary name"
-                      htmlName="beneficiary"
-                      value={v.beneficiary}
-                      onChange={(x) => set('beneficiary', x)}
-                      placeholder={v.relation === 'Self' ? me.name : `Full name of ${v.relation.toLowerCase()}`}
-                      autoComplete="off"
-                      status={err(er.beneficiary)}
-                      isRequired
-                    />
-                  </VStack>
-                </Card>
+            {/* Category choice tiles (7 tiles: 4+3 at 390px, all visible without horizontal scroll) */}
+            <VStack gap={2}>
+              <Heading level={2}>What is it for?</Heading>
+              <Grid columns={{minWidth: isVeryNarrow ? 92 : 78, max: 4}} gap={2}>
+                {CATEGORIES.map((cat) => {
+                  const selected = v.category === cat;
+                  return (
+                    <ClickableCard
+                      key={cat}
+                      variant={selected ? 'choice-tile-selected' : 'choice-tile'}
+                      padding={2}
+                      label={CATEGORY_LABEL[cat]}
+                      onClick={() => set('category', cat)}
+                    >
+                      <VStack gap={1.5} hAlign="center" vAlign="center" height="100%">
+                        <Icon icon={CATEGORY_ICON[cat]} size="md" color={selected ? 'accent' : 'secondary'} />
+                        <Text size="xsm" weight={selected ? 'semibold' : 'medium'} color={selected ? 'accent' : 'primary'} textWrap="nowrap">
+                          {CATEGORY_SHORT[cat]}
+                        </Text>
+                      </VStack>
+                    </ClickableCard>
+                  );
+                })}
+              </Grid>
+            </VStack>
 
-                <Card padding={4} elevation="low">
-                  <VStack gap={4}>
-                    <Heading level={2}>2. Amount &amp; reason</Heading>
-                    <NumberInput
-                      label="Amount requested (₹)"
-                      htmlName="amount"
-                      value={v.amount || undefined}
-                      onChange={(x) => set('amount', x ?? 0)}
-                      min={cfg.caseMin}
-                      max={max}
-                      step={500}
-                      isIntegerOnly
-                      description={`Between ${inr(cfg.caseMin)} and ${inr(max)} (capped by fund balance).`}
-                      status={err(er.amount)}
-                      isRequired
-                    />
-                    <TextArea
-                      label="Why is help needed?"
-                      htmlName="description"
-                      rows={4}
-                      value={v.description}
-                      onChange={(x) => set('description', x)}
-                      placeholder="Explain the situation, hospital or institution, and timeline."
-                      description={descLen < 20 ? `${descLen} of 20 characters minimum` : `${descLen} characters`}
-                      status={err(er.description)}
-                      isRequired
-                    />
-                  </VStack>
-                </Card>
-
-                <Card padding={4} elevation="low">
-                  <VStack gap={4}>
-                    <Heading level={2}>3. Supporting documents</Heading>
-                    <FileInput
-                      label="Bills, estimates, or certificates"
-                      description="Optional — attach up to 6 photos or PDF files"
-                      value={files}
-                      onChange={(f) => setFiles(asFiles(f))}
-                      isMultiple
-                      maxFiles={6}
-                      accept="image/*,.pdf"
-                      mode="dropzone"
-                      isOptional
-                    />
-                  </VStack>
-                </Card>
-
-                <Banner
-                  status="info"
-                  title="How approval works"
-                  description={`Your case goes to the President and Secretary first. Once approved, active members vote for ${cfg.pollDays} day${cfg.pollDays === 1 ? '' : 's'}; it passes when Yes is more than 50% of Yes + No votes.`}
-                />
-
-                <VStack gap={2} hAlign="stretch">
-                  <Button label="Submit case" variant="primary" size="lg" width="full" type="submit" isLoading={busy} />
-                  <Button label="Cancel" variant="secondary" size="lg" width="full" href="#/cases" />
-                </VStack>
-              </>
-            ) : (
-              <>
+            {/* Request details (unified single JSX tree — fixes F-36) */}
+            <Card variant="group" padding={4}>
+              <VStack gap={4}>
                 <TextInput
                   label="Title"
                   htmlName="title"
@@ -487,81 +661,120 @@ export function NewCase({db, me}: {db: DB; me: Member}) {
                   status={err(er.title)}
                   isRequired
                 />
-                <Grid columns={{minWidth: 200}} gap={4}>
-                  <Selector
-                    label="Category"
-                    value={v.category}
-                    onChange={(x) => x && set('category', x as Category)}
-                    options={Object.entries(CATEGORY_LABEL).map(([value, label]) => ({value, label}))}
-                    presentation="adaptive"
-                  />
-                  <Selector
-                    label="Relation"
-                    value={v.relation}
-                    onChange={(x) => x && setRelation(x)}
-                    options={RELATIONS}
-                    presentation="adaptive"
-                  />
-                </Grid>
-                <TextInput
-                  label="Beneficiary name"
-                  htmlName="beneficiary"
-                  value={v.beneficiary}
-                  onChange={(x) => set('beneficiary', x)}
-                  placeholder={v.relation === 'Self' ? me.name : `Full name of ${v.relation.toLowerCase()}`}
-                  autoComplete="off"
-                  status={err(er.beneficiary)}
+
+                <RadioList
+                  label="Who is it for?"
+                  value={v.relation}
+                  onChange={setRelation}
                   isRequired
-                />
+                >
+                  {RELATIONS.map((rel) => (
+                    <RadioListItem key={rel} value={rel} label={rel} />
+                  ))}
+                </RadioList>
+
+                {v.relation === 'Self' ? (
+                  <Text type="supporting" color="secondary">
+                    Beneficiary: {me.name} (Self)
+                  </Text>
+                ) : (
+                  <TextInput
+                    label="Beneficiary name"
+                    htmlName="beneficiary"
+                    value={v.beneficiary}
+                    onChange={(x) => set('beneficiary', x)}
+                    placeholder={`Full name of ${v.relation.toLowerCase()}`}
+                    autoComplete="off"
+                    status={err(er.beneficiary)}
+                    isRequired
+                  />
+                )}
+              </VStack>
+            </Card>
+
+            {/* Amount & Details */}
+            <Card variant="group" padding={4}>
+              <VStack gap={4}>
                 <NumberInput
-                  label="Amount requested (₹)"
+                  label="Amount needed (₹)"
                   htmlName="amount"
+                  size={isPhone ? 'lg' : 'md'}
                   value={v.amount || undefined}
                   onChange={(x) => set('amount', x ?? 0)}
                   min={cfg.caseMin}
                   max={max}
                   step={500}
                   isIntegerOnly
-                  description={`Between ${inr(cfg.caseMin)} and ${inr(max)}: capped at ${inr(cfg.caseCap)} or the current fund balance.`}
+                  description={`Between ${inr(cfg.caseMin)} and ${inr(max)} (capped by fund balance).`}
                   status={err(er.amount)}
                   isRequired
                 />
                 <TextArea
-                  label="Why is help needed?"
+                  label="Details"
                   htmlName="description"
                   rows={4}
                   value={v.description}
                   onChange={(x) => set('description', x)}
                   placeholder="Explain the situation, hospital or institution, and timeline."
-                  description={descLen < 20 ? `${descLen} of 20 characters minimum` : `${descLen} characters`}
+                  description={descLen < 20 ? `${descLen}/500 · at least 20 characters` : `${descLen}/500`}
                   status={err(er.description)}
                   isRequired
                 />
-                <FileInput
-                  label="Supporting documents"
-                  description="Estimates, bills, fee demands or certificates (up to 6 files)"
-                  value={files}
-                  onChange={(f) => setFiles(asFiles(f))}
-                  isMultiple
-                  maxFiles={6}
-                  accept="image/*,.pdf"
-                  mode="dropzone"
-                  isOptional
-                />
-                <Banner
-                  status="info"
-                  title="How approval works"
-                  description={`Your case goes to the President and Secretary first. Once approved, active members vote for ${cfg.pollDays} day${cfg.pollDays === 1 ? '' : 's'}; it passes when Yes is more than 50% of Yes + No votes.`}
-                />
-                <HStack gap={2} hAlign="end">
-                  <Button label="Cancel" variant="secondary" size="lg" href="#/cases" />
-                  <Button label="Submit case" variant="primary" size="lg" type="submit" isLoading={busy} />
-                </HStack>
-              </>
+              </VStack>
+            </Card>
+
+            {/* Documents */}
+            <Card variant="group" padding={4}>
+              <FileInput
+                label="Documents"
+                description="Optional — attach up to 6 photos or PDF files"
+                value={files}
+                onChange={(f) => setFiles(asFiles(f))}
+                isMultiple
+                maxFiles={6}
+                accept="image/*,.pdf"
+                mode="dropzone"
+                isOptional
+              />
+            </Card>
+
+            {isPhone ? (
+              <StickyActions
+                primary={
+                  <Button
+                    label="Submit case"
+                    variant="primary"
+                    size="lg"
+                    width="full"
+                    type="submit"
+                    isLoading={busy}
+                  />
+                }
+              />
+            ) : (
+              <HStack gap={3} wrap="wrap">
+                <Button label="Submit case" variant="primary" type="submit" isLoading={busy} />
+                <Button label="Cancel" variant="secondary" onClick={requestCancel} />
+              </HStack>
             )}
           </VStack>
         </form>
       )}
+
+      {/* C30 Discard confirmation when dirty (fixes F-14) */}
+      <AlertDialog
+        isOpen={confirmDiscard}
+        onOpenChange={setConfirmDiscard}
+        title="Discard this case?"
+        description="Your details won't be saved."
+        actionLabel="Discard"
+        cancelLabel="Keep editing"
+        actionVariant="destructive"
+        onAction={() => {
+          setConfirmDiscard(false);
+          location.hash = '#/cases';
+        }}
+      />
     </VStack>
   );
 }

@@ -268,7 +268,7 @@ function Shell({db, me, path}: {db: DB; me: Member; path: string}) {
     : a === 'members' && b ? <MemberDetail db={db} me={me} id={b} />
     : a === 'members' ? <Members db={db} me={me} />
     : a === 'me' ? <Me db={db} me={me} />
-    : <Home db={db} me={me} />;
+    : <Home db={db} me={me} headerBell={<NotificationBell items={notifications} readIds={readNotifIds} />} />;
 
   const shellVariant = !isPhone
     ? 'surface'

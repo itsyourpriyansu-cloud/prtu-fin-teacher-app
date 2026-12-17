@@ -40,10 +40,10 @@
 - Keep: focus to h1 on route change, scroll reset, re-tap scrolls to top, the toast bridge, attention dots.
 
 **Acceptance**
-- Tab switch shows the new title in < 150 ms in `npm run build && npm run preview` (measure with `performance.now()` around `hashchange` → h1 present).
-- No ghosting frames.
-- Tab bar never covers the last row.
-- Toasts do not cover the bell.
+- [x] Tab switch shows the new title in < 150 ms in `npm run build && npm run preview` (measure with `performance.now()` around `hashchange` → h1 present).
+- [x] No ghosting frames.
+- [x] Tab bar never covers the last row.
+- [x] Toasts do not cover the bell.
 
 ---
 
@@ -94,9 +94,9 @@
 **Behaviour kept**: validation, demo OTP `123456`, `prtu-welfare:user` storage, all 8 demo accounts.
 
 **Acceptance**
-- axe: 0 nested-interactive violations.
-- Phone field opens the numeric keypad on Android and iOS.
-- No duplicate "PRTU Welfare" heading.
+- [x] axe: 0 nested-interactive violations.
+- [x] Phone field opens the numeric keypad on Android and iOS.
+- [x] No duplicate "PRTU Welfare" heading.
 
 ---
 
@@ -127,8 +127,8 @@
 - Wrong code: field shakes 4 px × 2 (reduced motion: none), error "That code didn't match. Check the SMS and try again."
 
 **Acceptance**
-- Android Chrome offers SMS autofill for the field (WebOTP is not required).
-- Paste of "123456" works.
+- [x] Android Chrome offers SMS autofill for the field (WebOTP is not required).
+- [x] Paste of "123456" works.
 
 ---
 
@@ -192,9 +192,9 @@
 **Copy**: "Needs you" (was "Needs your attention") · "Voting closes soon" (was "Voting now") · "Full ledger" (keep).
 
 **Acceptance**
-- No poll appears twice on Home.
-- First task row visible without scrolling at 390 × 844 for a user with dues and votes.
-- All tap targets ≥ 44.
+- [x] No poll appears twice on Home.
+- [x] First task row visible without scrolling at 390 × 844 for a user with dues and votes.
+- [x] All tap targets ≥ 44.
 
 ---
 
@@ -231,8 +231,8 @@
 - Empty states: C31.
 
 **Acceptance**
-- The first case row is visible without scrolling at 390 × 844 (target y < 420).
-- Every filter combination returns the same rows as today (compare counts for all 5 chips × 8 category options × 3 sorts).
+- [x] The first case row is visible without scrolling at 390 × 844 (target y < 420).
+- [x] Every filter combination returns the same rows as today (compare counts for all 5 chips × 8 category options × 3 sorts).
 
 ---
 
@@ -287,9 +287,9 @@
 - After submit: C24 success state ("Case #1024 submitted"), then "View case" (→ detail) or "Done" (→ Cases).
 
 **Acceptance**
-- Category is chosen in one tap; all 7 visible without scrolling horizontally.
-- Discard asks only when dirty.
-- Validation messages are unchanged.
+- [x] Category is chosen in one tap; all 7 visible without scrolling horizontally.
+- [x] Discard asks only when dirty.
+- [x] Validation messages are unchanged.
 
 ---
 
@@ -363,9 +363,9 @@ Poll tallies and turnout are shown **only to admins** (`canViewPollResults`, `sr
 - **Copy alignment**: button "Approve for vote" → sheet title "Approve for vote?" → submit "Approve and open vote" → toast "Vote opened for 3 days". The same verb all the way through ([Apple `writing.md`]).
 
 **Acceptance**
-- The action for your role is visible without scrolling on every stage (sticky bar).
-- No red on No votes.
-- Share opens the native share sheet on Android Chrome and iOS Safari.
+- [x] The action for your role is visible without scrolling on every stage (sticky bar).
+- [x] No red on No votes.
+- [x] Share opens the native share sheet on Android Chrome and iOS Safari.
 
 ### S06a–h Case sheets (C22 anatomy applies to all)
 
@@ -421,10 +421,10 @@ Poll tallies and turnout are shown **only to admins** (`canViewPollResults`, `sr
 - Fund allocation chart → removed on phone; its figures go into a C09 list under a "Where the money went" section header, collapsed by default (`Collapsible`).
 
 **Acceptance**
-- The first transaction row is visible within 1.5 screens.
-- Month headers stick.
-- Incoming amounts are green with "+", outgoing primary with "−".
-- CSV output byte-identical to today's for the same filters.
+- [x] The first transaction row is visible within 1.5 screens.
+- [x] Month headers stick.
+- [x] Incoming amounts are green with "+", outgoing primary with "−".
+- [x] CSV output byte-identical to today's for the same filters.
 
 ---
 
@@ -435,9 +435,9 @@ See C25. Opened from any C10 row (Home, Ledger, Me, Member detail).
 **Today**: the X and Done buttons both close the sheet (F-21); a tinted card; "Open case" / "View member" as buttons.
 
 **Acceptance**
-- One way to close visible plus swipe/backdrop.
-- UTR copy target is 44 × 44.
-- Status pill text: "Completed".
+- [x] One way to close visible plus swipe/backdrop.
+- [x] UTR copy target is 44 × 44.
+- [x] Status pill text: "Completed".
 
 ---
 
@@ -467,8 +467,8 @@ See C25. Opened from any C10 row (Home, Ledger, Me, Member detail).
 - Optional swipe action on a row for treasurer/admin: "Record" (opens S11 for that member). It must also be reachable on Member detail.
 
 **Acceptance**
-- Counts match today.
-- Search covers name, school and phone exactly as today.
+- [x] Counts match today.
+- [x] Search covers name, school and phone exactly as today.
 
 ---
 
@@ -508,9 +508,9 @@ See C25. Opened from any C10 row (Home, Ledger, Me, Member detail).
 - Record payment opens S11 with `isSelf={false}`.
 
 **Acceptance**
-- A role can't change without an explicit confirm.
-- The month grid labels are ≥ 13 px.
-- No yellow card.
+- [x] A role can't change without an explicit confirm.
+- [x] The month grid labels are ≥ 13 px.
+- [x] No yellow card.
 
 ---
 
@@ -548,9 +548,9 @@ See C25. Opened from any C10 row (Home, Ledger, Me, Member detail).
 - Self-pay keeps the same store action. The reference field stays optional for every method, as today (`detectPaymentMode` reads `RCPT` refs for cash).
 
 **Acceptance**
-- The sheet hugs its content.
-- The amount is visible above the fold.
-- The button label equals the displayed amount.
+- [x] The sheet hugs its content.
+- [x] The amount is visible above the fold.
+- [x] The button label equals the displayed amount.
 
 ---
 
@@ -592,10 +592,10 @@ See C25. Opened from any C10 row (Home, Ledger, Me, Member detail).
 - "Sign out (Phone + OTP screen)" → "Sign out".
 
 **Acceptance**
-- No "E." truncation at 320 px.
-- No ₹0 due card.
-- Every row ≥ 44 tall.
-- Reset still asks for confirmation.
+- [x] No "E." truncation at 320 px.
+- [x] No ₹0 due card.
+- [x] Every row ≥ 44 tall.
+- [x] Reset still asks for confirmation.
 
 ---
 
@@ -606,10 +606,10 @@ See C33. Opened from the bell on any tab root.
 **Today**: a Popover with a segmented All/Action/Updates control, colored tiles and max 8 items.
 
 **Acceptance**
-- Full-height-capped sheet on phone.
-- Action items first.
-- "Mark all read" works (existing read-ids logic).
-- Each row navigates to the same target as today.
+- [x] Full-height-capped sheet on phone.
+- [x] Action items first.
+- [x] "Mark all read" works (existing read-ids logic).
+- [x] Each row navigates to the same target as today.
 
 ---
 

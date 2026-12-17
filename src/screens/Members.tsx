@@ -1,4 +1,4 @@
-import {useEffect, useState} from 'react';
+import {useEffect, useMemo, useState} from 'react';
 import {Button} from '@astryxdesign/core/Button';
 import {Card, type CardVariant} from '@astryxdesign/core/Card';
 import {CheckboxList, CheckboxListItem} from '@astryxdesign/core/CheckboxList';
@@ -8,9 +8,13 @@ import {EmptyState} from '@astryxdesign/core/EmptyState';
 import {Grid} from '@astryxdesign/core/Grid';
 import {Heading} from '@astryxdesign/core/Heading';
 import {Icon, type IconType} from '@astryxdesign/core/Icon';
+import {IconButton} from '@astryxdesign/core/IconButton';
 import {HStack, StackItem, VStack} from '@astryxdesign/core/Layout';
 import {List, ListItem} from '@astryxdesign/core/List';
+import type {DropdownMenuOption} from '@astryxdesign/core/DropdownMenu';
+import {MoreMenu} from '@astryxdesign/core/MoreMenu';
 import {ProgressBar} from '@astryxdesign/core/ProgressBar';
+import {RadioList, RadioListItem} from '@astryxdesign/core/RadioList';
 import {SegmentedControl, SegmentedControlItem} from '@astryxdesign/core/SegmentedControl';
 import {Selector} from '@astryxdesign/core/Selector';
 import {StatusDot} from '@astryxdesign/core/StatusDot';
@@ -18,6 +22,7 @@ import {Text} from '@astryxdesign/core/Text';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {Token} from '@astryxdesign/core/Token';
 import {Tooltip} from '@astryxdesign/core/Tooltip';
+import {VisuallyHidden} from '@astryxdesign/core/VisuallyHidden';
 import {MediaTheme} from '@astryxdesign/core/theme';
 import {
   AccountAlertCircle,
@@ -28,15 +33,50 @@ import {
   AccountWallet1,
   BasicCheck,
   BasicIphone1,
+  BasicMore,
   CommunityBook,
+  CommunityFiles,
+  CurrencyCoinRupee,
   CurrencyRupee,
   TradeChevronRight,
 } from 'finicon';
 import {DEMO_OTP, formatPhone} from '../demoConfig';
 import {ACTIVE_AFTER, addMonths, FEE, getSettings, inr, monthKey, monthLabel, ROLE_LABEL, type MemberStatus} from '../domain';
 import {act, derive} from '../store';
-import {ActionSheet, BackLink, CaseStatus, MemberAvatar, PageTitle, RoleToken, useMobileLayout} from '../ui';
-import type {DB, Member, Role} from '../types';
+import {LedgerRow, TransactionReceiptSheet} from './Ledger';
+import {
+  ActionSheet,
+  BackLink,
+  caseLabel,
+  caseTone,
+  CaseStatus,
+  FilterChips,
+  FiltersSheet,
+  formatShortDate,
+  IconActionRow,
+  MemberAvatar,
+  PageTitle,
+  RoleToken,
+  SearchField,
+  SectionHeader,
+  StatPair,
+  StatusPill,
+  StickyActions,
+  useMobileLayout,
+  useMobileNavBar,
+  type IconActionItem,
+  type SuccessStateProps,
+} from '../ui';
+import type {DB, LedgerEntry, Member, Role} from '../types';
+
+const ROLE_DESC: Record<Role, string> = {
+  member: 'Can pay dues, raise cases, and vote on open polls.',
+  committee: 'Can review cases and record handovers with photos.',
+  treasurer: 'Can record member payments and disburse sanctioned funds.',
+  secretary: 'Can approve cases for voting and co-sanction disbursements.',
+  president: 'Can approve cases for voting and co-sanction disbursements.',
+  admin: 'Has full access including roles, fund settings, and poll results.',
+};
 
 const OFFICIALS: Role[] = ['admin', 'president', 'secretary', 'treasurer', 'committee'];
 const ROLE_OPTIONS = Object.entries(ROLE_LABEL).map(([value, label]) => ({value, label}));
@@ -52,14 +92,39 @@ type RoleFilter = 'all' | 'officials' | Role;
 
 export function Members({db, me}: {db: DB; me: Member}) {
   const {status} = derive(db);
-  const {isPhone, isVeryNarrow} = useMobileLayout();
+  const cfg = getSettings(db);
+  const {isPhone} = useMobileLayout();
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<'all' | 'active' | 'inactive'>('all');
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('all');
   const [adding, setAdding] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [v, setV] = useState(BLANK);
   const [er, setEr] = useState<AddMemberErrors>({});
   const active = [...status.values()].filter((s) => s.active).length;
+
+  const openAdd = () => {
+    setV(BLANK);
+    setEr({});
+    setAdding(true);
+  };
+
+  const navAddMember = useMemo(
+    () =>
+      isPhone && me.role === 'admin' ? (
+        <IconButton
+          label="Add member"
+          tooltip="Add member"
+          variant="secondary"
+          size="md"
+          icon={<Icon icon={AccountUserPlus} />}
+          onClick={openAdd}
+        />
+      ) : undefined,
+    [isPhone, me.role],
+  );
+  useMobileNavBar({trailingAction: navAddMember});
+
   const list = db.members.filter((m) => {
     const st = status.get(m.id)!;
     if (filter === 'active' && !st.active) return false;
@@ -96,87 +161,199 @@ export function Members({db, me}: {db: DB; me: Member}) {
     );
   };
 
+  const addSheet = (
+    <ActionSheet
+      isOpen={adding}
+      title="Add member"
+      subtitle="First subscription is due this month."
+      submitLabel="Add member"
+      width={520}
+      bottomSheetHeight="hug"
+      onClose={() => setAdding(false)}
+      onSubmit={submitAddMember}
+    >
+      <TextInput label="Full name" value={v.name} onChange={(x) => setField('name', x)} autoComplete="off" status={errStatus(er.name)} isRequired />
+      <TextInput
+        label="Mobile number"
+        type="tel"
+        inputMode="numeric"
+        value={v.phone}
+        onChange={(x) => setField('phone', x.replace(/\D/g, '').slice(0, 10))}
+        placeholder="10-digit mobile"
+        description="10-digit Indian mobile number starting with 6–9"
+        status={errStatus(er.phone)}
+        isRequired
+      />
+      <Grid columns={{minWidth: 160}} gap={4}>
+        <TextInput label="School" value={v.school} onChange={(x) => setField('school', x)} status={errStatus(er.school)} isRequired />
+        <TextInput label="District" value={v.district} onChange={(x) => setField('district', x)} status={errStatus(er.district)} isRequired />
+      </Grid>
+      {isPhone ? (
+        <RadioList label="Role" value={v.role} onChange={(x) => setField('role', x as Role)}>
+          {ROLE_OPTIONS.map((o) => (
+            <RadioListItem key={o.value} value={o.value} label={o.label} />
+          ))}
+        </RadioList>
+      ) : (
+        <Selector label="Role" value={v.role} onChange={(x) => x && setField('role', x as Role)} options={ROLE_OPTIONS} />
+      )}
+    </ActionSheet>
+  );
+
+  if (isPhone) {
+    const hasRoleFilter = roleFilter !== 'all';
+    const roleLabelText = ROLE_FILTER_OPTIONS.find((r) => r.value === roleFilter)?.label ?? roleFilter;
+    return (
+      <VStack gap={3}>
+        <PageTitle title="Members" />
+
+        <VStack gap={2}>
+          <SearchField
+            label="Search members"
+            placeholder="Search teachers or schools"
+            value={q}
+            onChange={setQ}
+          />
+          <FilterChips
+            label="Filter members"
+            options={[
+              {value: 'all', label: 'All', count: db.members.length},
+              {value: 'active', label: 'Active', count: active},
+              {value: 'inactive', label: 'Inactive', count: db.members.length - active},
+            ]}
+            value={filter}
+            onChange={(x) => setFilter(x as typeof filter)}
+            onOpenFilters={() => setFiltersOpen(true)}
+            hasActiveFilters={hasRoleFilter}
+            activeRemovable={
+              hasRoleFilter
+                ? [{key: 'role', label: roleLabelText, onRemove: () => setRoleFilter('all')}]
+                : undefined
+            }
+          />
+        </VStack>
+
+        {list.length ? (
+          <Card variant="group" padding={0}>
+            <List hasDividers>
+              {list.map((m) => {
+                const st = status.get(m.id)!;
+                const duesAmt = st.dues.length * cfg.fee;
+                return (
+                  <ListItem
+                    key={m.id}
+                    align="center"
+                    startContent={<MemberAvatar id={m.id} name={m.name} size={40} tooltip={false} />}
+                    label={<Text weight="semibold" maxLines={1}>{m.name}</Text>}
+                    description={
+                      <Text type="supporting" color="secondary" maxLines={1}>
+                        {m.school} · {ROLE_LABEL[m.role]}
+                      </Text>
+                    }
+                    endContent={
+                      <HStack gap={1.5} vAlign="center">
+                        <VStack gap={0.5} hAlign="end">
+                          <StatusPill tone={st.active ? 'success' : 'neutral'} label={st.active ? 'Active' : 'Inactive'} />
+                          {duesAmt > 0 && (
+                            <Text size="xsm" weight="semibold" color="warning" hasTabularNumbers textWrap="nowrap">
+                              {inr(duesAmt)} due
+                            </Text>
+                          )}
+                        </VStack>
+                        <Icon icon={TradeChevronRight} size="sm" color="secondary" />
+                      </HStack>
+                    }
+                    href={`#/members/${m.id}`}
+                  />
+                );
+              })}
+            </List>
+          </Card>
+        ) : (
+          <Card variant="group" padding={6}>
+            <EmptyState
+              isCompact
+              title="No teachers found"
+              description="Search by name, school or phone."
+              actions={(q || filter !== 'all' || roleFilter !== 'all') && <Button label="Reset filters" variant="secondary" onClick={resetFilters} />}
+            />
+          </Card>
+        )}
+
+        <FiltersSheet
+          isOpen={filtersOpen}
+          onClose={() => setFiltersOpen(false)}
+          resultCount={list.length}
+          hasActiveFilters={hasRoleFilter}
+          onReset={() => setRoleFilter('all')}
+          sections={[
+            {
+              key: 'role',
+              label: 'Role',
+              value: roleFilter,
+              onChange: (x) => setRoleFilter(x as RoleFilter),
+              options: ROLE_FILTER_OPTIONS,
+            },
+          ]}
+        />
+
+        {addSheet}
+      </VStack>
+    );
+  }
+
   return (
-    <VStack gap={isPhone ? 4 : 5}>
+    <VStack gap={5}>
       <PageTitle
         title="Members"
         subtitle={`${active} active of ${db.members.length}`}
-        action={me.role === 'admin' && <Button label="Add member" variant="primary" size={isPhone ? 'lg' : 'md'} width={isPhone ? 'full' : undefined} icon={<Icon icon={AccountUserPlus} />} onClick={() => { setV(BLANK); setEr({}); setAdding(true); }} />}
+        action={me.role === 'admin' && <Button label="Add member" variant="primary" size="md" icon={<Icon icon={AccountUserPlus} />} onClick={openAdd} />}
       />
       <TextInput label="Search members" isLabelHidden type="search" startIcon="search" placeholder="Search name, phone, school, or district" value={q} onChange={setQ} hasClear />
       <SegmentedControl label="Filter members" value={filter} onChange={(x) => setFilter(x as typeof filter)} layout="fill">
-        <SegmentedControlItem value="all" label={isVeryNarrow ? `All (${db.members.length})` : `All ${db.members.length}`} />
-        <SegmentedControlItem value="active" label={isVeryNarrow ? `Active (${active})` : `Active ${active}`} />
-        <SegmentedControlItem value="inactive" label={isVeryNarrow ? `Other (${db.members.length - active})` : `Inactive ${db.members.length - active}`} />
+        <SegmentedControlItem value="all" label={`All ${db.members.length}`} />
+        <SegmentedControlItem value="active" label={`Active ${active}`} />
+        <SegmentedControlItem value="inactive" label={`Inactive ${db.members.length - active}`} />
       </SegmentedControl>
-      {isPhone ? (
-        <Selector
-          label="Filter by role"
-          value={roleFilter}
-          onChange={(x) => x && setRoleFilter(x as RoleFilter)}
-          options={ROLE_FILTER_OPTIONS}
-          presentation="adaptive"
-          width="100%"
-        />
-      ) : (
-        <HStack gap={2} wrap="wrap" vAlign="center">
-          <Token size="sm" label="All roles" color={roleFilter === 'all' ? 'blue' : 'default'} onClick={() => setRoleFilter('all')} />
-          <Token size="sm" label="Officials" color={roleFilter === 'officials' ? 'blue' : 'default'} onClick={() => setRoleFilter(roleFilter === 'officials' ? 'all' : 'officials')} />
-          {OFFICIALS.map((r) => {
-            const isSelected = roleFilter === r;
-            return (
-              <Token
-                key={r}
-                size="sm"
-                label={ROLE_LABEL[r]}
-                color={isSelected ? 'blue' : 'default'}
-                onClick={() => setRoleFilter(isSelected ? 'all' : r)}
-                onRemove={isSelected ? () => setRoleFilter('all') : undefined}
-              />
-            );
-          })}
-        </HStack>
-      )}
+      <HStack gap={2} wrap="wrap" vAlign="center">
+        <Token size="sm" label="All roles" color={roleFilter === 'all' ? 'blue' : 'default'} onClick={() => setRoleFilter('all')} />
+        <Token size="sm" label="Officials" color={roleFilter === 'officials' ? 'blue' : 'default'} onClick={() => setRoleFilter(roleFilter === 'officials' ? 'all' : 'officials')} />
+        {OFFICIALS.map((r) => {
+          const isSelected = roleFilter === r;
+          return (
+            <Token
+              key={r}
+              size="sm"
+              label={ROLE_LABEL[r]}
+              color={isSelected ? 'blue' : 'default'}
+              onClick={() => setRoleFilter(isSelected ? 'all' : r)}
+              onRemove={isSelected ? () => setRoleFilter('all') : undefined}
+            />
+          );
+        })}
+      </HStack>
       {list.length ? (
         <Card padding={0} elevation="low">
-          <List hasDividers density={isPhone ? 'spacious' : undefined}>
+          <List hasDividers>
             {list.map((m) => {
               const st = status.get(m.id)!;
               return (
                 <ListItem
                   key={m.id}
-                  align={isPhone ? 'start' : 'center'}
+                  align="center"
                   label={
                     <HStack gap={2} vAlign="center" wrap="wrap">
                       <Text weight="semibold">{m.name}</Text>
                       {m.role !== 'member' && <RoleToken role={m.role} />}
                     </HStack>
                   }
-                  description={
-                    isPhone ? (
-                      <VStack gap={1}>
-                        <Text type="supporting" color="secondary" textWrap="pretty">
-                          {m.district} · {st.streak} mo streak
-                        </Text>
-                        <HStack gap={2} vAlign="center" wrap="wrap">
-                          <ActiveTag isActive={st.active} />
-                          {st.dues.length > 0 && <Token size="sm" color="orange" label={`${st.dues.length} due`} />}
-                        </HStack>
-                      </VStack>
-                    ) : (
-                      `${m.district} · ${st.streak} mo streak`
-                    )
-                  }
+                  description={`${m.district} · ${st.streak} mo streak`}
                   startContent={<MemberAvatar id={m.id} name={m.name} size="md" tooltip={false} />}
                   endContent={
-                    isPhone ? (
-                      <Icon icon={TradeChevronRight} size="sm" color="secondary" />
-                    ) : (
-                      <HStack gap={2} vAlign="center">
-                        {st.dues.length > 0 && <Token size="sm" color="orange" label={`${st.dues.length} due`} />}
-                        <ActiveTag isActive={st.active} />
-                      </HStack>
-                    )
+                    <HStack gap={2} vAlign="center">
+                      {st.dues.length > 0 && <Token size="sm" color="orange" label={`${st.dues.length} due`} />}
+                      <ActiveTag isActive={st.active} />
+                    </HStack>
                   }
                   href={`#/members/${m.id}`}
                 />
@@ -194,35 +371,7 @@ export function Members({db, me}: {db: DB; me: Member}) {
           />
         </Card>
       )}
-
-      <ActionSheet
-        isOpen={adding}
-        title="Add member"
-        subtitle="First subscription is due this month."
-        submitLabel="Add member"
-        width={520}
-        bottomSheetHeight="hug"
-        onClose={() => setAdding(false)}
-        onSubmit={submitAddMember}
-      >
-        <TextInput label="Full name" value={v.name} onChange={(x) => setField('name', x)} autoComplete="off" status={errStatus(er.name)} isRequired />
-        <TextInput
-          label="Mobile number"
-          type="tel"
-          inputMode="numeric"
-          value={v.phone}
-          onChange={(x) => setField('phone', x.replace(/\D/g, '').slice(0, 10))}
-          placeholder="10-digit mobile"
-          description="10-digit Indian mobile number starting with 6–9"
-          status={errStatus(er.phone)}
-          isRequired
-        />
-        <Grid columns={{minWidth: 160}} gap={4}>
-          <TextInput label="School" value={v.school} onChange={(x) => setField('school', x)} status={errStatus(er.school)} isRequired />
-          <TextInput label="District" value={v.district} onChange={(x) => setField('district', x)} status={errStatus(er.district)} isRequired />
-        </Grid>
-        <Selector label="Role" value={v.role} onChange={(x) => x && setField('role', x as Role)} options={ROLE_OPTIONS} />
-      </ActionSheet>
+      {addSheet}
     </VStack>
   );
 }
@@ -373,24 +522,240 @@ export function MemberDetail({db, me, id}: {db: DB; me: Member; id: string}) {
   const cfg = getSettings(db);
   const m = byId.get(id);
   const [paying, setPaying] = useState(false);
+  const [roleSheetOpen, setRoleSheetOpen] = useState(false);
+  const [pendingRole, setPendingRole] = useState<Role>('member');
+  const [receipt, setReceipt] = useState<LedgerEntry | null>(null);
+
+  const official = OFFICIALS.includes(me.role);
+  const canCollect = me.role === 'treasurer' || me.role === 'admin';
+  const canChangeRole = Boolean(m && me.role === 'admin' && m.id !== me.id);
+
+  const openRoleSheet = () => {
+    if (!m) return;
+    setPendingRole(m.role);
+    setRoleSheetOpen(true);
+  };
+
+  const navMoreItems: DropdownMenuOption[] = useMemo(() => {
+    if (!m) return [];
+    const items: DropdownMenuOption[] = [];
+    if (canChangeRole) {
+      items.push({id: 'change-role', label: 'Change role…', onClick: openRoleSheet});
+    }
+    if (official) {
+      items.push({
+        id: 'call-member',
+        label: `Call ${formatPhone(m.phone)}`,
+        href: `tel:${m.phone}`,
+      });
+    }
+    return items;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [m?.id, m?.role, m?.phone, canChangeRole, official]);
+
+  const phoneTrailing = useMemo(
+    () =>
+      isPhone && navMoreItems.length > 0 ? (
+        <MoreMenu
+          items={navMoreItems}
+          label="More options"
+          presentation="bottom-sheet"
+          variant="secondary"
+          size="md"
+          icon={<Icon icon={BasicMore} />}
+        />
+      ) : undefined,
+    [isPhone, navMoreItems],
+  );
+
+  useMobileNavBar({
+    backHref: '#/members',
+    backLabel: 'Members',
+    inlineTitle: m?.name ?? 'Member',
+    trailingAction: phoneTrailing,
+  });
+
   if (!m) {
     return (
       <VStack gap={5}>
-        <BackLink href="#/members" label="Members" />
-        <EmptyState headingLevel={1} title="This member doesn't exist" actions={<Button label="Back to members" variant="secondary" href="#/members" />} />
+        {!isPhone && <BackLink href="#/members" label="Members" />}
+        <Card variant="group" padding={6}>
+          <EmptyState headingLevel={1} title="This member doesn't exist" actions={<Button label="Back to members" variant="secondary" href="#/members" />} />
+        </Card>
       </VStack>
     );
   }
+
   const st = status.get(m.id)!;
-  const official = OFFICIALS.includes(me.role);
-  const canCollect = me.role === 'treasurer' || me.role === 'admin';
   const cases = db.cases.filter((c) => c.memberId === m.id);
-  const paidTotal = db.ledger
+  const memberPayments = db.ledger
     .filter((e) => e.type === 'subscription' && e.memberId === m.id)
-    .reduce((s, e) => s + e.amount, 0);
+    .slice()
+    .reverse();
+  const paidTotal = memberPayments.reduce((s, e) => s + e.amount, 0);
+
+  const submitRoleChange = () => {
+    if (pendingRole === m.role) return false;
+    const prevRole = m.role;
+    const nextRole = pendingRole;
+    return act(
+      {type: 'setRole', memberId: m.id, role: nextRole},
+      {
+        text: `${m.name} is now ${ROLE_LABEL[nextRole]}`,
+        tone: 'success',
+        uniqueId: `role-${m.id}`,
+        action: {
+          label: 'Undo',
+          onClick: () =>
+            act(
+              {type: 'setRole', memberId: m.id, role: prevRole},
+              {text: `Role reverted to ${ROLE_LABEL[prevRole]}`, tone: 'info', uniqueId: `role-${m.id}`},
+            ),
+        },
+      },
+    );
+  };
+
+  // UX-only C23 review-and-confirm sheet for role changes (fixes F-22)
+  const roleSheet = (
+    <ActionSheet
+      isOpen={roleSheetOpen}
+      title="Change role"
+      subtitle={`Current role: ${ROLE_LABEL[m.role]}`}
+      submitLabel="Change role"
+      isSubmitDisabled={pendingRole === m.role}
+      bottomSheetHeight="hug"
+      onClose={() => setRoleSheetOpen(false)}
+      onSubmit={submitRoleChange}
+      review={
+        pendingRole !== m.role ? (
+          <Card variant="muted" padding={3}>
+            <VStack gap={1}>
+              <Text weight="semibold">
+                {m.name}: {ROLE_LABEL[m.role]} → {ROLE_LABEL[pendingRole]}
+              </Text>
+              <Text type="supporting" color="secondary" textWrap="pretty">
+                {ROLE_DESC[pendingRole]}
+              </Text>
+            </VStack>
+          </Card>
+        ) : undefined
+      }
+    >
+      <RadioList label="New role" value={pendingRole} onChange={(x) => setPendingRole(x as Role)}>
+        {ROLE_OPTIONS.map((o) => (
+          <RadioListItem
+            key={o.value}
+            value={o.value}
+            label={o.label}
+            description={ROLE_DESC[o.value as Role]}
+          />
+        ))}
+      </RadioList>
+    </ActionSheet>
+  );
+
+  if (isPhone) {
+    const actionItems: IconActionItem[] = [
+      ...(canCollect && st.dues.length > 0
+        ? [{key: 'record', label: 'Record', icon: CurrencyCoinRupee, onClick: () => setPaying(true)}]
+        : []),
+      ...(official
+        ? [{key: 'call', label: 'Call', icon: BasicIphone1, href: `tel:${m.phone}`}]
+        : []),
+      ...(cases.length > 0
+        ? [{key: 'cases', label: 'Cases', icon: CommunityFiles, href: `#/cases/${cases[0].id}`}]
+        : []),
+    ];
+
+    return (
+      <VStack gap={4}>
+        <VisuallyHidden>
+          <Heading level={1}>{m.name}</Heading>
+        </VisuallyHidden>
+
+        {/* C05 Member Signature Card */}
+        <MemberSignatureCard member={m} st={st} />
+
+        {/* C07 Role-gated Icon Action Row */}
+        {(actionItems.length > 0 || canChangeRole) && (
+          <IconActionRow
+            items={actionItems}
+            moreItems={canChangeRole ? [{id: 'role', label: 'Change role…', onClick: openRoleSheet}] : undefined}
+          />
+        )}
+
+        {/* C17 Stat pair */}
+        <StatPair
+          left={{label: 'Contributed', value: inr(paidTotal)}}
+          right={{label: 'Member since', value: monthLabel(m.joined)}}
+        />
+
+        {/* C28 Month grid */}
+        <MembershipCard
+          st={st}
+          joined={m.joined}
+          activeAfter={cfg.activeAfter}
+          fee={cfg.fee}
+          onPay={canCollect && st.dues.length > 0 ? () => setPaying(true) : undefined}
+          onSelectPaidMonth={(ym) => {
+            const match = memberPayments.find((e) => e.month === ym);
+            if (match) setReceipt(match);
+          }}
+        />
+
+        {/* Cases */}
+        {cases.length > 0 && (
+          <VStack gap={2}>
+            <SectionHeader title="Cases" count={cases.length} actionLabel="All" actionHref="#/cases" />
+            <CaseRows cases={cases} />
+          </VStack>
+        )}
+
+        {/* Recent Payments (read-only C10 rows from db.ledger) */}
+        {memberPayments.length > 0 && (
+          <VStack gap={2}>
+            <SectionHeader title="Payments" actionLabel="Full ledger" actionHref="#/ledger" />
+            <Card variant="group" padding={0}>
+              <List hasDividers>
+                {memberPayments.slice(0, 5).map((e) => (
+                  <LedgerRow
+                    key={e.id}
+                    db={db}
+                    e={e}
+                    when={formatShortDate(e.at)}
+                    onSelect={() => setReceipt(e)}
+                  />
+                ))}
+              </List>
+            </Card>
+          </VStack>
+        )}
+
+        {/* C21 Sticky Record button (no yellow card!) */}
+        {canCollect && st.dues.length > 0 && (
+          <StickyActions
+            primary={
+              <Button
+                label={`Record ${inr(st.dues.length * cfg.fee)} (${st.dues.length} mo)`}
+                variant="primary"
+                size="lg"
+                width="full"
+                onClick={() => setPaying(true)}
+              />
+            }
+          />
+        )}
+
+        <PaySheet isOpen={paying} onClose={() => setPaying(false)} member={m} dues={st.dues} fee={cfg.fee} />
+        <TransactionReceiptSheet db={db} entry={receipt} onClose={() => setReceipt(null)} />
+        {roleSheet}
+      </VStack>
+    );
+  }
 
   return (
-    <VStack gap={isPhone ? 5 : 6}>
+    <VStack gap={6}>
       <BackLink href="#/members" label="Members" />
       <ProfileHeader
         m={m}
@@ -406,59 +771,28 @@ export function MemberDetail({db, me, id}: {db: DB; me: Member; id: string}) {
         onPay={canCollect && st.dues.length > 0 ? () => setPaying(true) : undefined}
       />
       {canCollect && st.dues.length > 0 && (
-        <Card variant="orange" padding={isPhone ? 4 : 5} elevation="low">
-          {isPhone ? (
-            <VStack gap={3} hAlign="stretch">
+        <Card padding={5} elevation="low">
+          <HStack gap={4} vAlign="center" wrap="wrap">
+            <StackItem size="fill">
               <VStack gap={0.5}>
                 <Text type="supporting" color="secondary">Subscription dues</Text>
                 <Text type="display-3" weight="semibold" hasTabularNumbers>{inr(st.dues.length * cfg.fee)}</Text>
                 <Text type="supporting" color="secondary">{st.dues.length} month{st.dues.length > 1 ? 's' : ''} unpaid</Text>
               </VStack>
-              <Button label="Record payment" variant="primary" size="lg" width="full" icon={<Icon icon={AccountWallet1} />} onClick={() => setPaying(true)} />
-            </VStack>
-          ) : (
-            <HStack gap={4} vAlign="center" wrap="wrap">
-              <StackItem size="fill">
-                <VStack gap={0.5}>
-                  <Text type="supporting" color="secondary">Subscription dues</Text>
-                  <Text type="display-3" weight="semibold" hasTabularNumbers>{inr(st.dues.length * cfg.fee)}</Text>
-                  <Text type="supporting" color="secondary">{st.dues.length} month{st.dues.length > 1 ? 's' : ''} unpaid</Text>
-                </VStack>
-              </StackItem>
-              <Button label="Record payment" variant="primary" size="lg" icon={<Icon icon={AccountWallet1} />} onClick={() => setPaying(true)} />
-            </HStack>
-          )}
+            </StackItem>
+            <Button label="Record payment" variant="primary" size="lg" icon={<Icon icon={AccountWallet1} />} onClick={() => setPaying(true)} />
+          </HStack>
         </Card>
       )}
-      {me.role === 'admin' && m.id !== me.id && (
+      {canChangeRole && (
         <Card padding={5}>
-          <Selector
-            label="Role"
-            description="Controls which approvals, disbursements, or committee actions this member can perform."
-            value={m.role}
-            onChange={(x) => {
-              if (!x || x === m.role) return;
-              const prevRole = m.role;
-              const nextRole = x as Role;
-              act(
-                {type: 'setRole', memberId: m.id, role: nextRole},
-                {
-                  text: `${m.name} is now ${ROLE_LABEL[nextRole]}`,
-                  tone: 'success',
-                  uniqueId: `role-${m.id}`,
-                  action: {
-                    label: 'Undo',
-                    onClick: () =>
-                      act(
-                        {type: 'setRole', memberId: m.id, role: prevRole},
-                        {text: `Role reverted to ${ROLE_LABEL[prevRole]}`, tone: 'info', uniqueId: `role-${m.id}`},
-                      ),
-                  },
-                },
-              );
-            }}
-            options={ROLE_OPTIONS}
-          />
+          <HStack gap={3} vAlign="center" hAlign="between" wrap="wrap">
+            <VStack gap={0.5}>
+              <Text weight="semibold">Role: {ROLE_LABEL[m.role]}</Text>
+              <Text type="supporting" color="secondary">{ROLE_DESC[m.role]}</Text>
+            </VStack>
+            <Button label="Change role…" variant="secondary" onClick={openRoleSheet} />
+          </HStack>
         </Card>
       )}
       {cases.length > 0 && (
@@ -468,6 +802,7 @@ export function MemberDetail({db, me, id}: {db: DB; me: Member; id: string}) {
         </VStack>
       )}
       <PaySheet isOpen={paying} onClose={() => setPaying(false)} member={m} dues={st.dues} fee={cfg.fee} />
+      {roleSheet}
     </VStack>
   );
 }
@@ -475,8 +810,8 @@ export function MemberDetail({db, me, id}: {db: DB; me: Member; id: string}) {
 export function CaseRows({cases}: {cases: DB['cases']}) {
   const {isPhone} = useMobileLayout();
   return (
-    <Card padding={0}>
-      <List hasDividers density={isPhone ? 'spacious' : undefined}>
+    <Card variant={isPhone ? 'group' : 'default'} padding={0}>
+      <List hasDividers>
         {cases.map((c) => (
           <ListItem
             key={c.id}
@@ -484,17 +819,19 @@ export function CaseRows({cases}: {cases: DB['cases']}) {
             label={<Text weight="semibold" textWrap="pretty">{c.title}</Text>}
             description={
               isPhone ? (
-                <VStack gap={1}>
-                  <Text type="supporting" color="secondary" hasTabularNumbers>
-                    #{c.no} · {inr(c.amount)}
-                  </Text>
-                  <CaseStatus c={c} />
+                <VStack gap={1.5}>
+                  <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
+                    <StatusPill tone={caseTone(c)} label={caseLabel(c)} isPulsing={c.status === 'polling'} />
+                    <Text weight="semibold" color="primary" hasTabularNumbers textWrap="nowrap">
+                      {inr(c.amount)}
+                    </Text>
+                  </HStack>
                 </VStack>
               ) : (
                 `#${c.no} · ${inr(c.amount)}`
               )
             }
-            endContent={isPhone ? <Icon icon={TradeChevronRight} size="sm" color="secondary" /> : <CaseStatus c={c} />}
+            endContent={isPhone ? undefined : <CaseStatus c={c} />}
             href={`#/cases/${c.id}`}
           />
         ))}
@@ -934,69 +1271,138 @@ const PAY_MODES_SELF = ['UPI (GPay / PhonePe)', 'NetBanking / IMPS', 'Bank trans
 const PAY_MODES_OFFICE = ['UPI (GPay / PhonePe)', 'Bank transfer', 'Cash / District Receipt'];
 
 export function PaySheet({isOpen, onClose, member, dues, fee = FEE, isSelf}: {isOpen: boolean; onClose: () => void; member: Member; dues: string[]; fee?: number; isSelf?: boolean}) {
+  const {isPhone} = useMobileLayout();
   const modes = isSelf ? PAY_MODES_SELF : PAY_MODES_OFFICE;
   const [sel, setSel] = useState<string[]>(dues);
   const [mode, setMode] = useState<string>(modes[0]);
   const [refInput, setRefInput] = useState('');
+  const [paySuccess, setPaySuccess] = useState<SuccessStateProps | null>(null);
 
   useEffect(() => {
     if (isOpen) {
       setSel(dues);
       setMode(modes[0]);
       setRefInput('');
+      setPaySuccess(null);
     }
   }, [isOpen, dues]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const allSelected = sel.length === dues.length;
-  const done = () => { onClose(); };
+  const total = sel.length * fee;
+  const done = () => {
+    setPaySuccess(null);
+    onClose();
+  };
+
+  const monthsSummary =
+    sel.length === 0
+      ? 'Select at least 1 month'
+      : sel.length <= 2
+        ? `for ${sel.map((k) => monthLabel(k)).join(' and ')}`
+        : `for ${sel.length} months (${monthLabel(sel[0])} – ${monthLabel(sel[sel.length - 1])})`;
 
   const submitPay = () => {
     const prefix = mode.startsWith('UPI') ? 'UPI' : mode.startsWith('Cash') ? 'RCPT' : 'IMPS';
     const receiptRef = refInput.trim() || `PRTU-${prefix}-${String(Math.floor(100000 + Math.random() * 900000))}`;
-    return act(
+    const ok = act(
       {type: 'pay', memberId: member.id, months: sel, mode, ref: receiptRef},
       {
-        title: `${inr(sel.length * fee)} paid`,
+        title: `${inr(total)} paid`,
         text: `Receipt ${receiptRef} posted to the open ledger`,
         tone: 'success',
         action: {label: 'View ledger', href: '#/ledger'},
       },
     );
+    if (ok) {
+      setPaySuccess({
+        title: isSelf ? `Paid ${inr(total)}` : `Recorded ${inr(total)}`,
+        subtitle: isSelf
+          ? `${monthsSummary} · ${mode}`
+          : `${member.name} · ${monthsSummary} · ${mode}`,
+        timestamp: formatShortDate(new Date().toISOString()),
+        reference: receiptRef,
+        shareText: `PRTU Welfare Receipt · ${inr(total)} (${member.name}) ${monthsSummary} via ${mode} · Ref ${receiptRef}`,
+        doneLabel: 'Done',
+        secondaryLabel: 'View ledger',
+        secondaryHref: '#/ledger',
+        onDone: done,
+      });
+    }
+    return ok;
   };
 
   return (
     <ActionSheet
       isOpen={isOpen}
-      title={isSelf ? 'Pay subscription' : `Record payment · ${member.name}`}
-      subtitle={`${inr(fee)} per month · ${sel.length} of ${dues.length} due month${dues.length === 1 ? '' : 's'} selected.`}
-      submitLabel={sel.length ? `${isSelf ? 'Pay' : 'Record'} ${inr(sel.length * fee)}` : 'Select at least 1 month'}
+      title={isSelf ? 'Pay dues' : `Record · ${member.name}`}
+      submitLabel={sel.length ? `${isSelf ? 'Pay' : 'Record'} ${inr(total)}` : 'Select at least 1 month'}
       isSubmitDisabled={sel.length === 0}
       bottomSheetHeight="hug"
+      keepOpenOnSuccess
+      success={paySuccess}
       onClose={done}
       onSubmit={submitPay}
+      review={
+        <VStack gap={0.5} hAlign="center" paddingBlock={1}>
+          <Text type="display-1" weight="semibold" hasTabularNumbers textWrap="nowrap">
+            {inr(total)}
+          </Text>
+          <Text type="supporting" color="secondary" justify="center" textWrap="pretty">
+            {monthsSummary}
+          </Text>
+        </VStack>
+      }
     >
-      {dues.length > 1 && (
-        <HStack gap={2} hAlign="end">
-          <Button
-            label={allSelected ? 'Clear all' : 'Select all'}
-            variant="ghost"
-            size="sm"
-            onClick={() => setSel(allSelected ? [] : dues)}
-          />
+      <VStack gap={2}>
+        <HStack gap={2} vAlign="center" hAlign="between">
+          <Text weight="semibold">Months</Text>
+          {dues.length > 1 && (
+            <Button
+              label={allSelected ? 'Clear all' : 'Select all'}
+              variant="section-link"
+              size="sm"
+              onClick={() => setSel(allSelected ? [] : dues)}
+            />
+          )}
         </HStack>
+        <Card variant="group" padding={2}>
+          <CheckboxList label="Months due" isLabelHidden value={sel} onChange={setSel} hasDividers>
+            {dues.map((k) => (
+              <CheckboxListItem key={k} value={k} label={`${monthLabel(k)} · ${inr(fee)}`} />
+            ))}
+          </CheckboxList>
+        </Card>
+      </VStack>
+
+      {isPhone ? (
+        <VStack gap={2}>
+          <Text weight="semibold">Paid with</Text>
+          <Card variant="group" padding={2}>
+            <RadioList label="Payment method" isLabelHidden value={mode} onChange={setMode}>
+              {modes.map((m) => (
+                <RadioListItem key={m} value={m} label={m} />
+              ))}
+            </RadioList>
+          </Card>
+        </VStack>
+      ) : (
+        <Selector label="Payment method" value={mode} onChange={(x) => x && setMode(x)} options={modes} />
       )}
-      <CheckboxList label="Months due" isLabelHidden value={sel} onChange={setSel} hasDividers>
-        {dues.map((k) => <CheckboxListItem key={k} value={k} label={monthLabel(k)} />)}
-      </CheckboxList>
-      <Selector label="Payment method" value={mode} onChange={(x) => x && setMode(x)} options={modes} />
+
       <TextInput
-        label="UTR / Receipt reference"
+        label="UTR / reference"
         value={refInput}
         onChange={setRefInput}
         placeholder="Auto-generated if left blank"
-        description="Optional — an instant receipt ID is generated and logged on the open ledger."
+        description="An instant receipt ID is generated and logged on the open ledger if left blank."
         isOptional
       />
+
+      {allSelected && dues.length > 0 && (
+        <Text type="supporting" color="secondary" justify="center">
+          All current dues will be cleared.
+        </Text>
+      )}
     </ActionSheet>
   );
 }
