@@ -1,534 +1,629 @@
-import type { Case, CaseStatus, Category, DB, Doc, FundSettings, LedgerEntry, Member, NotificationItem, NotificationPrefs, Poll, Role, Vote } from './types';
+import { SETTINGS_BOUNDS, TELANGANA_DISTRICTS, normalizeMobile, rupees } from './demoConfig';
+import type {
+  Action, Category, CaseDocument, DB, LedgerEntry, Member, Month, NewDoc, Notification, Poll, Role, Stage, Task,
+  VoteChoice, WelfareCase,
+} from './types';
 
-export const FEE = 100; // ₹ per month (default)
-export const ACTIVE_AFTER = 12; // continuous paid months before a member becomes active (default)
-export const CASE_CAP = 100_000;
-export const CASE_MIN = 1_000;
-export const POLL_DAYS = 3;
-
-export const DEFAULT_SETTINGS: FundSettings = {
-  fee: FEE,
-  activeAfter: ACTIVE_AFTER,
-  caseMin: CASE_MIN,
-  caseCap: CASE_CAP,
-  pollDays: POLL_DAYS,
+export class DomainError extends Error {}
+const fail = (msg: string): never => {
+  throw new DomainError(msg);
 };
+export const MOVED_ON = 'This case has moved on';
 
-export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
-  polls: true,
-  dues: true,
-  cases: true,
-  toasts: true,
+/* ───────────── Constants ───────────── */
+
+export const ROLES: Role[] = ['Admin', 'President', 'Secretary', 'Treasurer', 'Committee', 'Member'];
+export const CATEGORIES: Category[] = ['Medical', 'Accident', 'Death / Funeral', 'Education', 'Marriage', 'Natural calamity', 'Other'];
+export const SELF_PAY_MODES = ['UPI (GPay / PhonePe)', 'NetBanking / IMPS', 'Bank Transfer'];
+export const OFFICIAL_PAY_MODES = ['UPI', 'Bank Transfer', 'Cash · Receipt', 'Cheque'];
+export const PAYOUT_MODES = ['Bank Transfer', 'UPI', 'Cheque', 'Cash'];
+export const STAGE_ORDER: Stage[] = ['awaiting_approval', 'voting', 'review', 'evidence', 'sanction', 'disbursement', 'handover', 'closed'];
+const DAY = 86_400_000;
+
+export const isOfficial = (r: Role) => r !== 'Member';
+export const isOfficeBearer = (r: Role) => r === 'President' || r === 'Secretary';
+export const isManagement = (r: Role) => isOfficeBearer(r) || r === 'Committee';
+export const canRecordDues = (r: Role) => r === 'Admin' || r === 'Treasurer';
+/** Officials-only phone visibility. */
+export const canSeePhones = isOfficial;
+/** Poll tallies are private to the Admin. */
+export const canSeeTally = (r: Role) => r === 'Admin';
+
+/* ───────────── Months & time ───────────── */
+
+export const monthOf = (ts: number): Month => {
+  const d = new Date(ts);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 };
-
-export const getSettings = (db?: Partial<Pick<DB, 'settings'>>): FundSettings => ({
-  ...DEFAULT_SETTINGS,
-  ...db?.settings,
-});
-
-export const ROLE_LABEL: Record<Role, string> = {
-  admin: 'Admin',
-  president: 'President',
-  secretary: 'Secretary',
-  treasurer: 'Treasurer',
-  committee: 'Committee (Team)',
-  member: 'Member',
+export const addMonths = (m: Month, n: number): Month => {
+  const [y, mo] = m.split('-').map(Number);
+  const t = y * 12 + (mo - 1) + n;
+  return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`;
 };
-export const OFFICE: Role[] = ['president', 'secretary'];
-export const MANAGEMENT: Role[] = ['president', 'secretary', 'committee'];
-
-export const CATEGORY_LABEL: Record<Category, string> = {
-  medical: 'Medical',
-  accident: 'Accident',
-  death: 'Death / Funeral',
-  education: 'Education',
-  marriage: 'Marriage',
-  calamity: 'Natural calamity',
-  other: 'Other',
+export const monthRange = (from: Month, to: Month): Month[] => {
+  const out: Month[] = [];
+  for (let m = from; m <= to; m = addMonths(m, 1)) out.push(m);
+  return out;
 };
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export const monthShort = (m: Month) => MONTHS[Number(m.slice(5)) - 1];
+export const monthLabel = (m: Month) => `${monthShort(m)} ${m.slice(0, 4)}`;
+export const monthStart = (m: Month) => new Date(Number(m.slice(0, 4)), Number(m.slice(5)) - 1, 1).getTime();
 
-export const STATUS_LABEL: Record<CaseStatus, string> = {
-  submitted: 'Awaiting approval',
-  polling: 'Voting open',
-  review: 'Management review',
-  evidence: 'Evidence needed',
-  sanction: 'Awaiting sanction',
-  disbursement: 'Awaiting disbursement',
-  handover: 'With team for handover',
-  closed: 'Closed',
-};
-
-export const caseLabel = (c: Case) =>
-  c.status !== 'closed' ? STATUS_LABEL[c.status]
-  : c.closedAs === 'completed' ? 'Completed'
-  : c.closedAs === 'rejected' ? 'Rejected'
-  : 'Closed · no evidence';
-
-const money = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
-export const inr = (n: number) => money.format(n);
-
-export const monthKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-export const addMonths = (key: string, n: number) => {
-  const [y, m] = key.split('-').map(Number);
-  return monthKey(new Date(y, m - 1 + n, 1));
-};
-export const monthLabel = (key: string) => {
-  const [y, m] = key.split('-').map(Number);
-  return new Date(y, m - 1, 1).toLocaleString('en-IN', { month: 'short', year: 'numeric' });
-};
-
-export const balance = (ledger: LedgerEntry[]) => ledger.reduce((s, e) => s + e.amount, 0);
-export const lastPoll = (c: Case): Poll | undefined => c.polls[c.polls.length - 1];
-
-export interface MemberStatus { streak: number; active: boolean; dues: string[]; paid: Set<string> }
-
-export function memberStatus(m: Member, paid: Set<string>, now = monthKey(), activeAfter = ACTIVE_AFTER): MemberStatus {
-  // The current month is a grace month: unpaid, it is due but does not break the streak.
-  let k = paid.has(now) ? now : addMonths(now, -1), streak = 0;
-  while (paid.has(k)) { streak++; k = addMonths(k, -1); }
-  const dues: string[] = [];
-  for (let d = m.joined; d <= now; d = addMonths(d, 1)) if (!paid.has(d)) dues.push(d);
-  return { streak, active: streak >= activeAfter, dues, paid };
+export function timeLeft(ms: number): string {
+  if (ms <= 0) return 'closing';
+  const d = Math.floor(ms / DAY);
+  const h = Math.floor((ms % DAY) / 3_600_000);
+  const m = Math.floor((ms % 3_600_000) / 60_000);
+  return d > 0 ? `${d}d ${h}h` : h > 0 ? `${h}h ${m}m` : `${Math.max(m, 1)}m`;
 }
 
-export function statusIndex(db: DB, now = monthKey()) {
-  const { activeAfter } = getSettings(db);
-  const paid = new Map<string, Set<string>>(db.members.map((m) => [m.id, new Set()]));
-  for (const e of db.ledger) if (e.type === 'subscription' && e.memberId && e.month) paid.get(e.memberId)?.add(e.month);
-  return new Map(db.members.map((m) => [m.id, memberStatus(m, paid.get(m.id)!, now, activeAfter)]));
+export function relTime(ts: number, now: number): string {
+  const diff = now - ts;
+  if (diff < 60_000) return 'Just now';
+  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`;
+  if (diff < DAY) return `${Math.floor(diff / 3_600_000)}h ago`;
+  if (diff < 7 * DAY) return `${Math.floor(diff / DAY)}d ago`;
+  return dateLabel(ts);
 }
 
-export function tally(p: Poll) {
-  const t = { yes: 0, no: 0, na: 0 };
-  for (const v of Object.values(p.votes)) t[v]++;
-  return t;
-}
-export const passes = (t: { yes: number; no: number }) => t.yes > t.no; // Yes > 50% of Yes+No; N/A ignored, 0 votes fails
+export const dateLabel = (ts: number) => `${new Date(ts).getDate()} ${MONTHS[new Date(ts).getMonth()]}`;
 
-/** Only the Admin can inspect live or final voting tallies and results. */
-export const canViewPollResults = (role: Role): boolean => role === 'admin';
-
-/** Redacts vote tallies/results from closed-poll history lines for non-admin viewers. */
-export function formatHistoryText(text: string, role: Role): string {
-  if (canViewPollResults(role)) return text;
-  const m = text.match(/^Poll round (\d+) closed:/i);
-  return m ? `Poll round ${m[1]} closed` : text;
+/** "Today, 10:14 AM" · "Yesterday" · "16 Dec" */
+export function dayLabel(ts: number, now: number): string {
+  const d = new Date(ts);
+  const startToday = new Date(now).setHours(0, 0, 0, 0);
+  if (ts >= startToday) return `Today, ${d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }).toUpperCase()}`;
+  if (ts >= startToday - DAY) return 'Yesterday';
+  return d.getFullYear() === new Date(now).getFullYear() ? dateLabel(ts) : `${dateLabel(ts)} ${d.getFullYear()}`;
 }
 
-export const uid = () => Math.random().toString(36).slice(2, 10);
+export const dateTimeLabel = (ts: number) =>
+  new Date(ts).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true });
 
-export interface CaseInput {
-  title: string; category: Category; beneficiary: string; relation: string; amount: number; description: string; docs: Doc[];
+/* ───────────── Money & members ───────────── */
+
+export const fundBalance = (db: DB) => db.ledger.reduce((s, e) => s + e.amount, 0);
+
+export function monthFlows(db: DB, m: Month) {
+  let inflow = 0;
+  let outflow = 0;
+  for (const e of db.ledger) {
+    if (e.type === 'opening' || monthOf(e.timestamp) !== m) continue;
+    if (e.amount > 0) inflow += e.amount;
+    else outflow -= e.amount;
+  }
+  return { inflow, outflow };
 }
 
-export type Action =
-  | { type: 'pay'; memberId: string; months: string[]; mode?: string; ref?: string }
-  | { type: 'addMember'; member: Omit<Member, 'id' | 'joined'> }
-  | { type: 'setRole'; memberId: string; role: Role }
-  | { type: 'createCase'; input: CaseInput }
-  | { type: 'approve'; caseId: string }
-  | { type: 'reject'; caseId: string; note: string }
-  | { type: 'vote'; caseId: string; vote: Vote }
-  | { type: 'closePoll'; caseId: string }
-  | { type: 'requestEvidence'; caseId: string; note: string }
-  | { type: 'closeNoEvidence'; caseId: string; note: string }
-  | { type: 'submitEvidence'; caseId: string; note: string; docs: Doc[] }
-  | { type: 'sanction'; caseId: string }
-  | { type: 'disburse'; caseId: string; mode: string; ref: string }
-  | { type: 'handover'; caseId: string; note: string; docs: Doc[] }
-  | { type: 'simulateVotes'; caseId: string }
-  | { type: 'updateSettings'; settings: FundSettings }
-  | { type: 'expirePolls' };
+export const memberById = (db: DB, id: string) => db.members.find((m) => m.id === id);
+export const caseById = (db: DB, id: string) => db.cases.find((c) => c.id === id);
 
-/** Every state change goes through here: validates actor, role and case stage, then returns a new DB. Throws a user-facing Error. */
-export function reduce(db0: DB, actorId: string, a: Action, now = new Date()): DB {
-  const db: DB = structuredClone(db0);
-  db.settings = getSettings(db);
-  const cfg = db.settings;
-  const at = now.toISOString();
-  const system = actorId === 'system';
-  const actor = db.members.find((m) => m.id === actorId);
-  const need = (ok: unknown, msg: string) => { if (!ok) throw new Error(msg); };
-  need(system || actor, 'Please sign in again.');
-  const me = actor!;
-  const role = (...r: Role[]) => need(actor && r.includes(actor.role), `Only ${r.map((x) => ROLE_LABEL[x]).join(' / ')} can do this.`);
-  const isActive = () => statusIndex(db, monthKey(now)).get(me.id)!.active;
-  const text = (s: string, what: string, min = 3) => { need(s.trim().length >= min, `Please enter ${what}.`); return s.trim(); };
-  const kase = 'caseId' in a ? db.cases.find((c) => c.id === a.caseId) : undefined;
-  const c = kase!;
-  if ('caseId' in a) need(kase, 'Case not found.');
-  const stage = (s: CaseStatus) => need(c.status === s, `This case has moved on (now: ${caseLabel(c)}). Refresh and try again.`);
-  const notOwn = () => need(c.memberId !== me.id, 'You cannot act on your own case.');
-  const log = (t: string) => c.history.push({ at, by: actorId, text: t });
-  const openPoll = () => {
-    const round = c.polls.length + 1;
-    c.polls.push({ round, openedAt: at, endsAt: new Date(+now + cfg.pollDays * 864e5).toISOString(), votes: {} });
-    c.status = 'polling';
-    log(`Poll round ${round} opened for ${cfg.pollDays} day${cfg.pollDays === 1 ? '' : 's'}`);
+export function paidMonths(db: DB, memberId: string): Set<Month> {
+  const s = new Set<Month>();
+  for (const e of db.ledger) if (e.type === 'subscription' && e.memberId === memberId && e.monthPaid) s.add(e.monthPaid);
+  return s;
+}
+
+export interface MemberStatus {
+  streak: number;
+  active: boolean;
+  unpaid: Month[]; // joining → current, oldest first
+  missed: Month[]; // unpaid before current month (gaps)
+  currentDue: boolean; // grace month unpaid
+  totalPaid: number;
+  due: number;
+  monthsToActive: number;
+}
+
+export function memberStatus(db: DB, memberId: string, now: number): MemberStatus {
+  const m = memberById(db, memberId);
+  const cur = monthOf(now);
+  const paid = paidMonths(db, memberId);
+  if (!m) return { streak: 0, active: false, unpaid: [], missed: [], currentDue: false, totalPaid: 0, due: 0, monthsToActive: 0 };
+  // Grace month: current month unpaid does not break the streak.
+  let streak = 0;
+  for (let k = paid.has(cur) ? cur : addMonths(cur, -1); k >= m.joiningMonth && paid.has(k); k = addMonths(k, -1)) streak++;
+  const unpaid = m.joiningMonth <= cur ? monthRange(m.joiningMonth, cur).filter((x) => !paid.has(x)) : [];
+  const totalPaid = db.ledger.reduce((s, e) => (e.type === 'subscription' && e.memberId === memberId ? s + e.amount : s), 0);
+  const req = db.settings.activeMonthsRequired;
+  return {
+    streak,
+    active: streak >= req,
+    unpaid,
+    missed: unpaid.filter((x) => x < cur),
+    currentDue: unpaid.includes(cur),
+    totalPaid,
+    due: unpaid.length * db.settings.monthlyFee,
+    monthsToActive: Math.max(0, req - streak),
   };
-  const finalize = (k: Case) => {
-    const p = lastPoll(k)!;
-    const t = tally(p);
-    const passed = passes(t);
-    p.result = { ...t, passed, closedAt: at };
-    k.status = passed ? 'sanction' : 'review';
-    k.history.push({ at, by: actorId, text: `Poll round ${p.round} closed: ${t.yes} yes · ${t.no} no · ${t.na} N/A — ${passed ? 'passed' : 'not passed, sent to management'}` });
-  };
+}
 
-  switch (a.type) {
-    case 'pay': {
-      need(me.id === a.memberId || me.role === 'treasurer' || me.role === 'admin', 'You can only pay your own dues.');
-      const m = db.members.find((x) => x.id === a.memberId);
-      need(m, 'Member not found.');
-      need(a.months.length, 'Select at least one month.');
-      const paid = statusIndex(db, monthKey(now)).get(m!.id)!.paid;
-      const modeTag = a.mode ? ` · ${a.mode}` : '';
-      const receiptRef = a.ref?.trim() || undefined;
-      for (const k of a.months) {
-        need(k >= m!.joined && k <= monthKey(now), `${monthLabel(k)} is outside the membership period.`);
-        need(!paid.has(k), `${monthLabel(k)} is already paid.`);
-        paid.add(k);
-        db.ledger.push({
-          id: uid(),
-          at,
-          type: 'subscription',
-          amount: cfg.fee,
-          memberId: m!.id,
-          month: k,
-          ref: receiptRef,
-          note: `Subscription · ${monthLabel(k)}${modeTag}`,
-          by: me.id,
-        });
-      }
-      break;
+export const isActive = (db: DB, id: string, now: number) => memberStatus(db, id, now).active;
+
+export const isOpen = (c: WelfareCase) => c.status !== 'closed';
+export const openCaseOf = (db: DB, memberId: string) => db.cases.find((c) => c.applicantId === memberId && isOpen(c));
+
+/* ───────────── Polls ───────────── */
+
+export const currentPoll = (c: WelfareCase): Poll | undefined => c.polls[c.polls.length - 1];
+
+export function tally(poll: Poll) {
+  let yes = 0;
+  let no = 0;
+  let na = 0;
+  for (const v of Object.values(poll.votes)) v === 'yes' ? yes++ : v === 'no' ? no++ : na++;
+  return { yes, no, na, total: yes + no + na, passed: pollPasses(yes, no) };
+}
+
+/** Pass: Yes > 0 and Yes / (Yes + No) > 50%. N/A is excluded from the denominator. */
+export const pollPasses = (yes: number, no: number) => yes > 0 && yes / (yes + no) > 0.5;
+
+/* ───────────── Labels ───────────── */
+
+export const stageNumber = (s: Stage) => STAGE_ORDER.indexOf(s) + 1;
+
+export function statusLabel(c: WelfareCase, now: number, short = false): string {
+  switch (c.status) {
+    case 'awaiting_approval':
+      return 'Awaiting approval';
+    case 'voting': {
+      const p = currentPoll(c);
+      return `Voting · ${p ? timeLeft(p.closesAt - now) : ''}`;
     }
-    case 'addMember': {
-      role('admin');
-      const v = a.member;
-      need(v.name.trim().length >= 3, 'Enter the full name.');
-      need(/^[6-9]\d{9}$/.test(v.phone), 'Enter a valid 10-digit mobile number.');
-      need(!db.members.some((m) => m.phone === v.phone), 'A member with this mobile number already exists.');
-      need(v.school.trim() && v.district.trim(), 'Enter school and district.');
-      db.members.push({ ...v, name: v.name.trim(), school: v.school.trim(), district: v.district.trim(), id: `m${++db.seq}`, joined: monthKey(now) });
-      break;
-    }
-    case 'setRole': {
-      role('admin');
-      need(a.memberId !== me.id, 'You cannot change your own role.');
-      const m = db.members.find((x) => x.id === a.memberId);
-      need(m, 'Member not found.');
-      m!.role = a.role;
-      break;
-    }
-    case 'createCase': {
-      const v = a.input;
-      need(isActive(), `Only active members (${cfg.activeAfter} continuous months paid) can raise a case.`);
-      need(!db.cases.some((x) => x.memberId === me.id && x.status !== 'closed'), 'You already have an open case.');
-      const amount = Math.round(v.amount);
-      need(amount >= cfg.caseMin && amount <= cfg.caseCap, `Amount must be between ${inr(cfg.caseMin)} and ${inr(cfg.caseCap)}.`);
-      need(amount <= balance(db.ledger), 'Amount exceeds the available fund balance.');
-      const k: Case = {
-        id: `c${++db.seq}`, no: 1001 + db.cases.length, memberId: me.id,
-        title: text(v.title, 'a short title', 5), category: v.category, beneficiary: text(v.beneficiary, 'the beneficiary name'),
-        relation: v.relation, amount, description: text(v.description, 'a description (at least 20 characters)', 20),
-        createdAt: at, status: 'submitted', polls: [], sanction: {}, docs: v.docs, history: [{ at, by: me.id, text: 'Case raised' }],
-      };
-      db.cases.unshift(k);
-      break;
-    }
-    case 'approve':
-      role(...OFFICE); stage('submitted'); notOwn();
-      log(`Approved for poll by ${ROLE_LABEL[me.role]}`);
-      openPoll();
-      break;
-    case 'reject':
-      role(...OFFICE); stage('submitted'); notOwn();
-      c.status = 'closed'; c.closedAs = 'rejected';
-      log(`Rejected: ${text(a.note, 'a reason')}`);
-      break;
-    case 'vote': {
-      stage('polling');
-      const p = lastPoll(c)!;
-      need(at < p.endsAt, 'Voting has ended for this poll.');
-      notOwn();
-      need(isActive(), `Only active members (${cfg.activeAfter} continuous months paid) can vote.`);
-      p.votes[me.id] = a.vote;
-      break;
-    }
-    case 'closePoll':
-      if (!system) role(...OFFICE);
-      stage('polling');
-      finalize(c);
-      break;
-    case 'expirePolls':
-      for (const k of db.cases) if (k.status === 'polling' && lastPoll(k)!.endsAt <= at) finalize(k);
-      break;
-    case 'requestEvidence':
-      role(...MANAGEMENT); stage('review'); notOwn();
-      c.status = 'evidence';
-      log(`Supporting evidence requested: ${text(a.note, 'what evidence is needed')}`);
-      break;
-    case 'closeNoEvidence':
-      role(...MANAGEMENT); stage('review'); notOwn();
-      c.status = 'closed'; c.closedAs = 'no_evidence';
-      log(`Closed — no evidence: ${text(a.note, 'a reason')}`);
-      break;
-    case 'submitEvidence':
-      stage('evidence');
-      need(c.memberId === me.id, 'Only the applicant can add supporting evidence.');
-      need(a.docs.length, 'Attach at least one document.');
-      c.docs.push(...a.docs);
-      log(`Supporting evidence added (${a.docs.length} file${a.docs.length > 1 ? 's' : ''}): ${text(a.note, 'a short note')}`);
-      openPoll();
-      break;
-    case 'sanction': {
-      role(...OFFICE); stage('sanction'); notOwn();
-      const r = me.role as 'president' | 'secretary';
-      need(!c.sanction[r], `The ${ROLE_LABEL[r]} has already approved this disbursement.`);
-      c.sanction[r] = me.id;
-      log(`Disbursement approved by ${ROLE_LABEL[r]}`);
-      if (c.sanction.president && c.sanction.secretary) c.status = 'disbursement';
-      break;
-    }
-    case 'disburse':
-      role('treasurer'); stage('disbursement'); notOwn();
-      need(balance(db.ledger) >= c.amount, 'Insufficient fund balance.');
-      need(a.mode, 'Choose a payment mode.');
-      c.payout = { mode: a.mode, ref: text(a.ref, 'the transaction reference', 4), at, by: me.id };
-      db.ledger.push({ id: uid(), at, type: 'disbursement', amount: -c.amount, memberId: c.memberId, caseId: c.id, ref: c.payout.ref, note: `Case #${c.no} · ${c.title}`, by: me.id });
-      c.status = 'handover';
-      log(`${inr(c.amount)} disbursed via ${a.mode} (ref ${c.payout.ref})`);
-      break;
+    case 'review':
+      return short ? 'In review' : 'Management review';
+    case 'evidence':
+      return 'Evidence needed';
+    case 'sanction':
+      return short ? 'Co-sanction' : 'Awaiting sanction';
+    case 'disbursement':
+      return short ? 'Disbursing' : 'Awaiting disbursement';
     case 'handover':
-      role('committee'); stage('handover'); notOwn();
-      need(a.docs.some((d) => d.img), 'Add at least one photo of the handover.');
-      c.handover = { note: text(a.note, 'handover notes'), at, by: me.id };
-      c.docs.push(...a.docs);
-      c.status = 'closed'; c.closedAs = 'completed';
-      log(`Money handed over and moments captured (${a.docs.length} file${a.docs.length > 1 ? 's' : ''})`);
-      break;
+      return short ? 'Handover' : 'With team for handover';
+    case 'closed':
+      return c.closingOutcome === 'completed' ? 'Completed' : c.closingOutcome === 'rejected' ? 'Rejected' : 'Closed · No evidence';
+  }
+}
+
+export type Tone = 'orange' | 'green' | 'red' | 'ink' | 'gray';
+export function statusTone(c: WelfareCase): Tone {
+  if (c.status === 'closed') return c.closingOutcome === 'completed' ? 'green' : c.closingOutcome === 'rejected' ? 'red' : 'gray';
+  if (c.status === 'awaiting_approval' || c.status === 'voting' || c.status === 'evidence') return 'orange';
+  if (c.status === 'disbursement' || c.status === 'handover') return 'green';
+  return 'ink';
+}
+
+export const shortName = (name: string) => {
+  const parts = name.split(' ');
+  return parts.length > 1 && parts[0].length > 2 ? `${parts[0]} ${parts[parts.length - 1][0]}.` : name;
+};
+
+/* ───────────── Reducer ───────────── */
+
+const trimmed = (s: string | undefined) => (s ?? '').trim();
+
+function actorOf(db: DB, actorId: string): Member {
+  return memberById(db, actorId) ?? fail('Please sign in again.');
+}
+
+function loadCase(db: DB, caseId: string, expected: Stage): WelfareCase {
+  const c = caseById(db, caseId) ?? fail('Case not found.');
+  if (c.status !== expected) fail(MOVED_ON);
+  return c;
+}
+
+function notOwn(c: WelfareCase, actor: Member) {
+  if (c.applicantId === actor.id) fail('You cannot act on your own case.');
+}
+
+const withCase = (db: DB, c: WelfareCase): DB => ({ ...db, cases: db.cases.map((x) => (x.id === c.id ? c : x)) });
+
+const line = (c: WelfareCase, by: string, at: number, text: string): WelfareCase => ({ ...c, history: [...c.history, { at, by, text }] });
+
+function toDocs(db: DB, docs: NewDoc[], by: string, at: number): { docs: CaseDocument[]; seq: number } {
+  let seq = db.seq;
+  return {
+    docs: docs.map((d) => ({ id: `DOC-${++seq}`, name: d.name, dataUrl: d.dataUrl, addedAt: at, addedBy: by })),
+    seq,
+  };
+}
+
+function openPoll(c: WelfareCase, db: DB, now: number): WelfareCase {
+  const round = c.polls.length + 1;
+  return { ...c, status: 'voting', polls: [...c.polls, { round, openedAt: now, closesAt: now + db.settings.pollDays * DAY, votes: {} }] };
+}
+
+function finalizePoll(c: WelfareCase, at: number, by: string): WelfareCase {
+  const p = currentPoll(c)!;
+  const passed = tally(p).passed;
+  const polls = c.polls.map((x) => (x === p ? { ...p, closedAt: at, passed } : x));
+  return line({ ...c, polls, status: passed ? 'sanction' : 'review' }, by, at, passed ? `Poll round ${p.round} passed` : `Poll round ${p.round} did not pass`);
+}
+
+function inRange(v: number, lo: number, hi: number, label: string) {
+  if (!Number.isInteger(v) || v < lo || v > hi) fail(`${label} must be between ${lo.toLocaleString('en-IN')} and ${hi.toLocaleString('en-IN')}.`);
+}
+
+/** Pure, deterministic state machine. Throws DomainError with plain-language messages. */
+export function reduce(db: DB, actorId: string, action: Action, now: number = Date.now()): DB {
+  if (action.type === 'expirePolls') {
+    let next = db;
+    for (const c of db.cases) {
+      const p = currentPoll(c);
+      if (c.status === 'voting' && p && !p.closedAt && p.closesAt <= now) next = withCase(next, finalizePoll(c, p.closesAt, 'system'));
+    }
+    return next;
+  }
+
+  const actor = actorOf(db, actorId);
+  const cur = monthOf(now);
+
+  switch (action.type) {
+    case 'pay': {
+      const target = memberById(db, action.memberId) ?? fail('Member not found.');
+      if (target.id !== actor.id && !canRecordDues(actor.role)) fail('Only the Treasurer or Admin can record dues for others.');
+      if (!action.months.length) fail('Choose at least one month.');
+      if (!trimmed(action.mode)) fail('Choose a payment mode.');
+      const paid = paidMonths(db, target.id);
+      const seen = new Set<Month>();
+      for (const m of action.months) {
+        if (m < target.joiningMonth) fail(`${monthLabel(m)} is before the joining month.`);
+        if (m > cur) fail(`${monthLabel(m)} is a future month.`);
+        if (paid.has(m) || seen.has(m)) fail(`${monthLabel(m)} is already paid.`);
+        seen.add(m);
+      }
+      let seq = db.seq;
+      const entries: LedgerEntry[] = [...action.months].sort().map((m) => ({
+        id: `LED-${++seq}`,
+        timestamp: now,
+        type: 'subscription',
+        amount: db.settings.monthlyFee,
+        memberId: target.id,
+        monthPaid: m,
+        mode: action.mode,
+        reference: trimmed(action.reference) || undefined,
+        recordedBy: actor.id,
+      }));
+      return { ...db, seq, ledger: [...db.ledger, ...entries] };
+    }
+
+    case 'addMember': {
+      if (actor.role !== 'Admin') fail('Only the Admin can add members.');
+      const name = trimmed(action.name);
+      if (name.length < 3) fail('Enter the full name.');
+      const mobile = normalizeMobile(action.mobile) ?? fail('Enter a valid 10-digit mobile number.');
+      if (db.members.some((m) => m.mobile === mobile)) fail('This mobile number is already registered.');
+      if (!trimmed(action.school)) fail('Enter the school name.');
+      if (!TELANGANA_DISTRICTS.includes(action.district)) fail('Choose a Telangana district.');
+      if (!ROLES.includes(action.role)) fail('Choose a role.');
+      const n = Math.max(0, ...db.members.map((m) => Number(m.id.slice(1)) || 0)) + 1;
+      const member: Member = { id: `M${String(n).padStart(3, '0')}`, name, mobile, school: trimmed(action.school), district: action.district, role: action.role, joiningMonth: cur };
+      return { ...db, members: [...db.members, member] };
+    }
+
+    case 'setRole': {
+      if (actor.role !== 'Admin') fail('Only the Admin can change roles.');
+      if (action.memberId === actor.id) fail('You cannot change your own role.');
+      if (!ROLES.includes(action.role)) fail('Choose a role.');
+      if (!memberById(db, action.memberId)) fail('Member not found.');
+      return { ...db, members: db.members.map((m) => (m.id === action.memberId ? { ...m, role: action.role } : m)) };
+    }
+
+    case 'createCase': {
+      const st = memberStatus(db, actor.id, now);
+      if (!st.active) fail(`Active membership (${db.settings.activeMonthsRequired} continuous months) is needed to raise a case.`);
+      const open = openCaseOf(db, actor.id);
+      if (open) fail(`You already have Case #${open.caseNumber} open.`);
+      if (!CATEGORIES.includes(action.category)) fail('Choose a category.');
+      if (trimmed(action.title).length < 5) fail('Give the case a title of at least 5 letters.');
+      if (!trimmed(action.beneficiary) || !trimmed(action.relation)) fail('Add who the help is for and their relation.');
+      const { minCaseAmount: min, maxCaseAmount: max } = db.settings;
+      const cap = Math.min(max, fundBalance(db));
+      if (!Number.isInteger(action.amount) || action.amount < min) fail(`Amount must be at least ${rupees(min)}.`);
+      if (action.amount > cap) fail(`Amount can be at most ${rupees(cap)}.`);
+      if (trimmed(action.description).length < 20) fail('Describe what happened in a little more detail.');
+      const caseNumber = Math.max(1000, ...db.cases.map((c) => c.caseNumber)) + 1;
+      const { docs, seq } = toDocs(db, action.documents, actor.id, now);
+      const c: WelfareCase = {
+        id: `C${caseNumber}`,
+        caseNumber,
+        applicantId: actor.id,
+        title: trimmed(action.title),
+        category: action.category,
+        beneficiary: trimmed(action.beneficiary),
+        relation: trimmed(action.relation),
+        amount: action.amount,
+        description: trimmed(action.description),
+        createdAt: now,
+        status: 'awaiting_approval',
+        polls: [],
+        sanction: {},
+        documents: docs,
+        history: [{ at: now, by: actor.id, text: 'Case raised' }],
+      };
+      return { ...db, seq, cases: [...db.cases, c] };
+    }
+
+    case 'approve':
+    case 'reject': {
+      if (!isOfficeBearer(actor.role)) fail('Only the President or Secretary can review new cases.');
+      let c = loadCase(db, action.caseId, action.expectedStatus);
+      if (c.status !== 'awaiting_approval') fail(MOVED_ON);
+      notOwn(c, actor);
+      if (action.type === 'reject') {
+        const reason = trimmed(action.reason) || fail('Add a reason for rejecting.');
+        c = line({ ...c, status: 'closed', closingOutcome: 'rejected', closingReason: reason }, actor.id, now, `Rejected · ${reason}`);
+      } else {
+        c = openPoll(line(c, actor.id, now, `Approved for voting${trimmed(action.note) ? ` · ${trimmed(action.note)}` : ''}`), db, now);
+      }
+      return withCase(db, c);
+    }
+
+    case 'vote': {
+      const c = loadCase(db, action.caseId, action.expectedStatus);
+      if (c.status !== 'voting') fail(MOVED_ON);
+      notOwn(c, actor);
+      if (!isActive(db, actor.id, now)) fail('Active membership is needed to vote.');
+      if (!(['yes', 'no', 'na'] as VoteChoice[]).includes(action.choice)) fail('Choose Yes, No or N/A.');
+      const p = currentPoll(c)!;
+      if (p.closesAt <= now) fail('This poll has closed.');
+      const polls = c.polls.map((x) => (x === p ? { ...p, votes: { ...p.votes, [actor.id]: action.choice } } : x));
+      return withCase(db, { ...c, polls });
+    }
+
+    case 'closePoll': {
+      if (!isOfficeBearer(actor.role)) fail('Only the President or Secretary can close a poll early.');
+      const c = loadCase(db, action.caseId, action.expectedStatus);
+      if (c.status !== 'voting') fail(MOVED_ON);
+      notOwn(c, actor);
+      return withCase(db, finalizePoll(c, now, actor.id));
+    }
+
+    case 'requestEvidence':
+    case 'closeNoEvidence': {
+      if (!isManagement(actor.role)) fail('Only the President, Secretary or Committee can review this case.');
+      const c = loadCase(db, action.caseId, action.expectedStatus);
+      if (c.status !== 'review') fail(MOVED_ON);
+      notOwn(c, actor);
+      if (action.type === 'requestEvidence') {
+        const msg = trimmed(action.message) || fail('Write a message to the applicant.');
+        return withCase(db, line({ ...c, status: 'evidence', evidenceRequest: msg }, actor.id, now, `Evidence requested · ${msg}`));
+      }
+      const reason = trimmed(action.reason) || fail('Add a reason for closing.');
+      return withCase(db, line({ ...c, status: 'closed', closingOutcome: 'no_evidence', closingReason: reason }, actor.id, now, `Closed without evidence · ${reason}`));
+    }
+
+    case 'submitEvidence': {
+      const c = loadCase(db, action.caseId, action.expectedStatus);
+      if (c.status !== 'evidence') fail(MOVED_ON);
+      if (c.applicantId !== actor.id) fail('Only the applicant can add evidence.');
+      if (!action.documents.length) fail('Add at least one document.');
+      const note = trimmed(action.note) || fail('Add a short note for members.');
+      const { docs, seq } = toDocs(db, action.documents, actor.id, now);
+      const next = openPoll(line({ ...c, documents: [...c.documents, ...docs], evidenceRequest: undefined }, actor.id, now, `Evidence added · ${note}`), db, now);
+      return withCase({ ...db, seq }, next);
+    }
+
+    case 'sanction': {
+      if (!isOfficeBearer(actor.role)) fail('Only the President and Secretary can sanction payouts.');
+      let c = loadCase(db, action.caseId, action.expectedStatus);
+      if (c.status !== 'sanction') fail(MOVED_ON);
+      notOwn(c, actor);
+      const slot = actor.role === 'President' ? 'president' : 'secretary';
+      if (c.sanction[slot]) fail('You have already sanctioned this payout.');
+      const sanction = { ...c.sanction, [slot]: { by: actor.id, at: now } };
+      c = line({ ...c, sanction }, actor.id, now, `Sanctioned by ${actor.role}`);
+      if (sanction.president && sanction.secretary) c = { ...c, status: 'disbursement' };
+      return withCase(db, c);
+    }
+
+    case 'disburse': {
+      if (actor.role !== 'Treasurer') fail('Only the Treasurer can release payouts.');
+      const c = loadCase(db, action.caseId, action.expectedStatus);
+      if (c.status !== 'disbursement') fail(MOVED_ON);
+      notOwn(c, actor);
+      if (!PAYOUT_MODES.includes(action.mode)) fail('Choose a payout mode.');
+      const ref = trimmed(action.reference);
+      if (ref.length < 4) fail('Enter the transaction reference (at least 4 characters).');
+      if (c.amount > fundBalance(db)) fail('The fund balance is not enough for this payout.');
+      const seq = db.seq + 1;
+      const entry: LedgerEntry = { id: `LED-${seq}`, timestamp: now, type: 'disbursement', amount: -c.amount, memberId: c.applicantId, caseId: c.id, mode: action.mode, reference: ref, recordedBy: actor.id };
+      const next = line({ ...c, status: 'handover', payout: { mode: action.mode, reference: ref, at: now, by: actor.id, ledgerId: entry.id } }, actor.id, now, `Payout released · ${action.mode} · ${ref}`);
+      return withCase({ ...db, seq, ledger: [...db.ledger, entry] }, next);
+    }
+
+    case 'handover': {
+      if (actor.role !== 'Committee') fail('Only Committee members can record a handover.');
+      const c = loadCase(db, action.caseId, action.expectedStatus);
+      if (c.status !== 'handover') fail(MOVED_ON);
+      notOwn(c, actor);
+      if (!action.photos.length) fail('Add at least one handover photo.');
+      const notes = trimmed(action.notes) || fail('Add handover notes.');
+      const { docs, seq } = toDocs(db, action.photos, actor.id, now);
+      const next = line({ ...c, status: 'closed', closingOutcome: 'completed', handover: { notes, photos: docs, at: now, by: actor.id } }, actor.id, now, `Handover completed · ${notes}`);
+      return withCase({ ...db, seq }, next);
+    }
+
     case 'simulateVotes': {
-      role('admin'); stage('polling');
-      const p = lastPoll(c)!;
-      need(at < p.endsAt, 'Voting has ended for this poll.');
-      for (const [id, s] of statusIndex(db, monthKey(now))) {
-        if (!s.active || id === c.memberId || p.votes[id] || Math.random() > 0.7) continue;
-        const r = Math.random();
-        p.votes[id] = r < 0.65 ? 'yes' : r < 0.9 ? 'no' : 'na';
-      }
-      log('Demo: simulated member votes');
-      break;
+      if (actor.role !== 'Admin') fail('Only the Admin can simulate votes.');
+      const c = loadCase(db, action.caseId, action.expectedStatus);
+      if (c.status !== 'voting') fail(MOVED_ON);
+      const p = currentPoll(c)!;
+      const voters = db.members.filter((m) => m.id !== c.applicantId && !(m.id in p.votes) && isActive(db, m.id, now)).slice(0, action.count ?? 10);
+      if (!voters.length) fail('Every eligible member has already voted.');
+      const votes = { ...p.votes };
+      // Deterministic spread: roughly 7 Yes · 2 No · 1 N/A per ten voters.
+      voters.forEach((m, i) => {
+        const r = (hash(`${c.id}:${p.round}:${m.id}`) + i) % 10;
+        votes[m.id] = r < 7 ? 'yes' : r < 9 ? 'no' : 'na';
+      });
+      return withCase(db, { ...c, polls: c.polls.map((x) => (x === p ? { ...p, votes } : x)) });
     }
+
     case 'updateSettings': {
-      role('admin');
-      const s = a.settings;
-      const fee = Math.round(s.fee);
-      const activeAfter = Math.round(s.activeAfter);
-      const caseMin = Math.round(s.caseMin);
-      const caseCap = Math.round(s.caseCap);
-      const pollDays = Math.round(s.pollDays);
-      need(Number.isFinite(fee) && fee >= 10 && fee <= 10_000, 'Monthly subscription must be between ₹10 and ₹10,000.');
-      need(Number.isFinite(activeAfter) && activeAfter >= 1 && activeAfter <= 36, 'Active streak must be between 1 and 36 months.');
-      need(Number.isFinite(caseMin) && caseMin >= 100 && caseMin <= 1_000_000, 'Minimum case amount must be between ₹100 and ₹10,00,000.');
-      need(Number.isFinite(caseCap) && caseCap >= caseMin && caseCap <= 5_000_000, `Maximum case amount must be at least ${inr(caseMin)} and at most ₹50,00,000.`);
-      need(Number.isFinite(pollDays) && pollDays >= 1 && pollDays <= 30, 'Poll duration must be between 1 and 30 days.');
-      db.settings = { fee, activeAfter, caseMin, caseCap, pollDays };
-      break;
+      if (actor.role !== 'Admin') fail('Only the Admin can change fund settings.');
+      const s = action.settings;
+      const B = SETTINGS_BOUNDS;
+      inRange(s.monthlyFee, B.monthlyFee[0], B.monthlyFee[1], 'Monthly subscription');
+      inRange(s.activeMonthsRequired, B.activeMonthsRequired[0], B.activeMonthsRequired[1], 'Months to become active');
+      inRange(s.minCaseAmount, B.minCaseAmount[0], B.minCaseAmount[1], 'Minimum case amount');
+      inRange(s.maxCaseAmount, s.minCaseAmount, B.maxCaseAmount[1], 'Maximum case amount');
+      inRange(s.pollDays, B.pollDays[0], B.pollDays[1], 'Poll duration');
+      return { ...db, settings: { ...s } };
     }
   }
-  return db;
 }
 
-export type TaskKind = 'dues' | 'vote' | 'approve' | 'sanction' | 'review' | 'evidence' | 'disburse' | 'handover';
-
-export interface Task {
-  text: string;
-  href: string;
-  sub?: string;
-  kind: TaskKind;
-  cta: string;
-  caseId?: string;
-  amount?: number;
+export function hash(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
 }
 
-/** What the signed-in user should do next, across their roles. */
-export function tasksFor(db: DB, me: Member, st: MemberStatus, now = new Date()): Task[] {
-  const { fee } = getSettings(db);
-  const t: Task[] = [];
-  if (st.dues.length) {
-    const amount = st.dues.length * fee;
-    t.push({
-      kind: 'dues',
-      cta: 'Pay',
-      amount,
-      text: `Pay ${st.dues.length} month${st.dues.length > 1 ? 's' : ''} of subscription · ${inr(amount)}`,
-      sub: `${st.dues.length} month${st.dues.length > 1 ? 's' : ''} unpaid`,
-      href: '#/me',
-    });
-  }
-  for (const c of db.cases) {
-    const own = c.memberId === me.id, href = `#/cases/${c.id}`, sub = `#${c.no} · ${c.title}`;
-    const p = lastPoll(c);
-    if (own && c.status === 'evidence') t.push({ kind: 'evidence', cta: 'Upload', caseId: c.id, amount: c.amount, text: 'Upload supporting evidence', href, sub });
-    if (own) continue;
-    if (c.status === 'polling' && st.active && p && !p.votes[me.id] && now.toISOString() < p.endsAt) t.push({ kind: 'vote', cta: 'Vote', caseId: c.id, amount: c.amount, text: 'Cast your vote', href, sub });
-    if (OFFICE.includes(me.role) && c.status === 'submitted') t.push({ kind: 'approve', cta: 'Approve', caseId: c.id, amount: c.amount, text: 'Approve case for poll', href, sub });
-    if (OFFICE.includes(me.role) && c.status === 'sanction' && !c.sanction[me.role as 'president' | 'secretary']) t.push({ kind: 'sanction', cta: 'Sanction', caseId: c.id, amount: c.amount, text: 'Approve disbursement', href, sub });
-    if (MANAGEMENT.includes(me.role) && c.status === 'review') t.push({ kind: 'review', cta: 'Review', caseId: c.id, amount: c.amount, text: 'Review case (poll not passed)', href, sub });
-    if (me.role === 'treasurer' && c.status === 'disbursement') t.push({ kind: 'disburse', cta: 'Disburse', caseId: c.id, amount: c.amount, text: `Disburse ${inr(c.amount)}`, href, sub });
-    if (me.role === 'committee' && c.status === 'handover') t.push({ kind: 'handover', cta: 'Hand over', caseId: c.id, amount: c.amount, text: 'Hand over money & capture photos', href, sub });
-  }
-  return t;
-}
+/* ───────────── Needs You & Notifications ───────────── */
 
-/** In-app notifications for the signed-in user: actionable queues + updates on their own cases. */
-export function notificationsFor(
-  db: DB,
-  me: Member,
-  st: MemberStatus,
-  prefs: NotificationPrefs = DEFAULT_NOTIFICATION_PREFS,
-  now = new Date(),
-): NotificationItem[] {
-  const { fee } = getSettings(db);
-  const items: NotificationItem[] = [];
-  const nowIso = now.toISOString();
+const PRIORITY: Task['kind'][] = ['evidence', 'vote', 'approve', 'sanction', 'disburse', 'handover', 'review', 'dues'];
 
-  if (prefs.dues && st.dues.length > 0) {
-    const shown = st.dues.slice(0, 2).map(monthLabel).join(', ');
-    const extra = st.dues.length > 2 ? ` +${st.dues.length - 2} more` : '';
-    items.push({
-      id: `dues:${st.dues.join(',')}`,
-      category: 'dues',
-      kind: 'action',
-      tone: 'warning',
-      title: `Subscription due · ${inr(st.dues.length * fee)}`,
-      description: `${st.dues.length} month${st.dues.length > 1 ? 's' : ''} unpaid (${shown}${extra})`,
-      href: '#/me',
-      at: nowIso,
-    });
-  }
+/** Every action waiting on this user, most urgent first. */
+export function tasksFor(db: DB, userId: string, now: number): Task[] {
+  const me = memberById(db, userId);
+  if (!me) return [];
+  const tasks: Task[] = [];
+  const active = isActive(db, me.id, now);
+  const lastAt = (c: WelfareCase) => c.history[c.history.length - 1]?.at ?? c.createdAt;
 
   for (const c of db.cases) {
-    const own = c.memberId === me.id;
-    const href = `#/cases/${c.id}`;
-    const lastEvent = c.history[c.history.length - 1];
-    const lastAt = lastEvent?.at ?? c.createdAt;
-    const p = lastPoll(c);
-
+    const own = c.applicantId === me.id;
+    const base = { caseId: c.id, at: lastAt(c) };
     if (own) {
-      if (prefs.cases && c.status === 'evidence') {
-        items.push({
-          id: `case:${c.id}:evidence:${c.history.length}`,
-          category: 'cases',
-          kind: 'action',
-          tone: 'error',
-          title: `Upload evidence for case #${c.no}`,
-          description: `${c.title} · Management requested supporting documents`,
-          href,
-          at: lastAt,
-        });
-      } else if (prefs.cases && lastEvent && lastEvent.by !== me.id) {
-        const tone =
-          c.closedAs === 'completed' || c.status === 'sanction' || c.status === 'disbursement' || c.status === 'handover'
-            ? 'success'
-            : c.closedAs === 'rejected' || c.closedAs === 'no_evidence'
-              ? 'error'
-              : c.status === 'review'
-                ? 'warning'
-                : 'accent';
-        items.push({
-          id: `case:${c.id}:update:${c.history.length}`,
-          category: 'cases',
-          kind: 'update',
-          tone,
-          title: `Case #${c.no} · ${caseLabel(c)}`,
-          description: `${c.title} — ${formatHistoryText(lastEvent.text, me.role)}`,
-          href,
-          at: lastAt,
-        });
-      }
+      if (c.status === 'evidence') tasks.push({ ...base, id: `t:ev:${c.id}`, kind: 'evidence', title: `Add evidence · Case #${c.caseNumber}`, subtitle: 'Committee asked for documents', cta: 'Add' });
       continue;
     }
+    if (c.status === 'voting' && active) {
+      const p = currentPoll(c)!;
+      if (!(me.id in p.votes)) tasks.push({ ...base, at: p.openedAt, id: `t:vote:${c.id}:${p.round}`, kind: 'vote', title: `Vote on Case #${c.caseNumber}`, subtitle: `Closes in ${timeLeft(p.closesAt - now)}`, cta: 'Vote' });
+    }
+    if (c.status === 'awaiting_approval' && isOfficeBearer(me.role)) tasks.push({ ...base, id: `t:ap:${c.id}`, kind: 'approve', title: `Review Case #${c.caseNumber}`, subtitle: `${rupees(c.amount)} · new request`, cta: 'Review' });
+    if (c.status === 'sanction' && isOfficeBearer(me.role) && !c.sanction[me.role === 'President' ? 'president' : 'secretary'])
+      tasks.push({ ...base, id: `t:sa:${c.id}`, kind: 'sanction', title: `Co-Sanction Case #${c.caseNumber}`, subtitle: `${rupees(c.amount)} payout`, cta: 'Review' });
+    if (c.status === 'review' && isManagement(me.role)) tasks.push({ ...base, id: `t:rv:${c.id}`, kind: 'review', title: `Management review · #${c.caseNumber}`, subtitle: `Poll round ${c.polls.length} did not pass`, cta: 'Review' });
+    if (c.status === 'disbursement' && me.role === 'Treasurer') tasks.push({ ...base, id: `t:db:${c.id}`, kind: 'disburse', title: `Release payout · #${c.caseNumber}`, subtitle: `${rupees(c.amount)} sanctioned`, cta: 'Pay out' });
+    if (c.status === 'handover' && me.role === 'Committee') tasks.push({ ...base, id: `t:ho:${c.id}`, kind: 'handover', title: `Record handover · #${c.caseNumber}`, subtitle: `${rupees(c.amount)} released`, cta: 'Record' });
+  }
 
-    if (prefs.polls && c.status === 'polling' && st.active && p && !p.votes[me.id] && nowIso < p.endsAt) {
-      items.push({
-        id: `poll:${c.id}:r${p.round}`,
-        category: 'polls',
-        kind: 'action',
-        tone: 'accent',
-        title: `Vote on case #${c.no}`,
-        description: `${c.title} · ${inr(c.amount)}`,
-        href,
-        at: p.openedAt,
-      });
-    }
+  const st = memberStatus(db, me.id, now);
+  if (st.unpaid.length) {
+    const cur = monthOf(now);
+    const missed = st.missed.length;
+    tasks.push({
+      id: `t:dues:${cur}:${st.unpaid.length}`,
+      kind: 'dues',
+      title: missed ? `${missed} missed month${missed > 1 ? 's' : ''} to pay` : `${monthLabel(cur)} Dues Due`,
+      subtitle: missed ? `${rupees(st.due)} · restores your streak` : `${rupees(db.settings.monthlyFee)} grace month`,
+      cta: 'Pay',
+      at: monthStart(cur),
+    });
+  }
+  return tasks.sort((a, b) => PRIORITY.indexOf(a.kind) - PRIORITY.indexOf(b.kind) || b.at - a.at);
+}
 
-    if (!prefs.cases) continue;
+export interface FeedUpdate {
+  id: string;
+  title: string;
+  sub: string;
+  at: number;
+  tone: 'good' | 'bad' | 'neutral';
+  topic: 'polls' | 'dues' | 'cases';
+  to?: string;
+  ledgerId?: string;
+}
 
-    if (OFFICE.includes(me.role) && c.status === 'submitted') {
-      items.push({
-        id: `queue:${c.id}:submitted`,
-        category: 'cases',
-        kind: 'action',
-        tone: 'warning',
-        title: `Approve case #${c.no} for poll`,
-        description: `${c.title} · ${inr(c.amount)}`,
-        href,
-        at: lastAt,
-      });
+const shortPayMode = (m?: string) =>
+  !m ? '' : m.startsWith('UPI') ? 'UPI' : m.startsWith('NetBanking') ? 'IMPS' : m.startsWith('Bank') ? 'Bank NEFT' : m;
+
+/** Fund-wide case events plus the member's own verified dues, newest first. */
+export function feedUpdatesFor(db: DB, me: string, now: number): FeedUpdate[] {
+  const out: FeedUpdate[] = [];
+  for (const c of db.cases) {
+    const who = memberById(db, c.applicantId)?.name ?? '';
+    for (const h of c.history) {
+      if (now - h.at > 30 * DAY) continue;
+      const base = { id: `u:${c.id}:${h.at}`, at: h.at, to: `/cases/${c.id}` };
+      const round = /round (\d+)/.exec(h.text)?.[1];
+      if (h.text.startsWith('Payout released'))
+        out.push({ ...base, title: `Case #${c.caseNumber} Disbursed`, sub: `${rupees(c.amount)} sent via ${shortPayMode(c.payout?.mode)} · UTR ${c.payout?.reference.slice(-8)}`, tone: 'good', topic: 'cases' });
+      else if (/did not pass/.test(h.text)) out.push({ ...base, title: `Poll Round ${round} Closed · #${c.caseNumber}`, sub: 'Moved to Management Committee review', tone: 'neutral', topic: 'polls' });
+      else if (/passed/.test(h.text)) out.push({ ...base, title: `Poll Round ${round} Passed · #${c.caseNumber}`, sub: 'Moved to dual co-sanction', tone: 'good', topic: 'polls' });
+      else if (h.text.startsWith('Handover completed')) out.push({ ...base, title: `Case #${c.caseNumber} Completed`, sub: `${who} · Handover sealed & archived`, tone: 'good', topic: 'cases' });
+      else if (h.text.startsWith('Approved')) out.push({ ...base, title: `Poll Opened · #${c.caseNumber}`, sub: `${who} · ${c.title}`, tone: 'neutral', topic: 'polls' });
+      else if (h.text.startsWith('Rejected')) out.push({ ...base, title: `Case #${c.caseNumber} Rejected`, sub: c.closingReason ?? 'Closed by office bearers', tone: 'bad', topic: 'cases' });
+      else if (h.text.startsWith('Closed without')) out.push({ ...base, title: `Case #${c.caseNumber} Closed`, sub: 'Closed without evidence', tone: 'bad', topic: 'cases' });
+      else if (h.text === 'Case raised') out.push({ ...base, title: `Case #${c.caseNumber} Raised`, sub: `${who} · ${c.title} · ${rupees(c.amount)}`, tone: 'neutral', topic: 'cases' });
+      else if (h.text.startsWith('Evidence requested') && c.applicantId === me) out.push({ ...base, title: `Evidence requested · #${c.caseNumber}`, sub: 'Committee asked for documents', tone: 'neutral', topic: 'cases' });
     }
-    if (OFFICE.includes(me.role) && c.status === 'sanction' && !c.sanction[me.role as 'president' | 'secretary']) {
-      items.push({
-        id: `queue:${c.id}:sanction`,
-        category: 'cases',
-        kind: 'action',
-        tone: 'accent',
-        title: `Approve disbursement for #${c.no}`,
-        description: `${c.title} · ${inr(c.amount)}`,
-        href,
-        at: lastAt,
-      });
-    }
-    if (MANAGEMENT.includes(me.role) && c.status === 'review') {
-      items.push({
-        id: `queue:${c.id}:review:${c.polls.length}`,
-        category: 'cases',
-        kind: 'action',
-        tone: 'warning',
-        title: `Review case #${c.no} (poll not passed)`,
-        description: `${c.title} · Decide whether to ask for evidence`,
-        href,
-        at: lastAt,
-      });
-    }
-    if (me.role === 'treasurer' && c.status === 'disbursement') {
-      items.push({
-        id: `queue:${c.id}:disbursement`,
-        category: 'cases',
-        kind: 'action',
-        tone: 'accent',
-        title: `Disburse ${inr(c.amount)} for #${c.no}`,
-        description: `${c.title} · Sanctioned by President & Secretary`,
-        href,
-        at: lastAt,
-      });
-    }
-    if (me.role === 'committee' && c.status === 'handover') {
-      items.push({
-        id: `queue:${c.id}:handover`,
-        category: 'cases',
-        kind: 'action',
-        tone: 'accent',
-        title: `Hand over funds for #${c.no}`,
-        description: `${c.title} · Capture handover photos to close case`,
-        href,
-        at: lastAt,
+  }
+  for (const e of db.ledger)
+    if (e.type === 'subscription' && e.memberId === me && now - e.timestamp < 60 * DAY)
+      out.push({ id: `u:${e.id}`, title: `${monthLabel(e.monthPaid!)} Dues Verified`, sub: `Receipt #${e.id} added to Open Ledger`, at: e.timestamp, tone: 'good', topic: 'dues', ledgerId: e.id });
+  return out.sort((a, b) => b.at - a.at).slice(0, 12);
+}
+
+export function unreadCountFor(db: DB, me: string, now: number, prefs: { polls: boolean; dues: boolean; cases: boolean }, readIds: string[]): number {
+  const topicOf = (t: Task) => (t.kind === 'dues' ? 'dues' : t.kind === 'vote' ? 'polls' : 'cases') as 'polls' | 'dues' | 'cases';
+  const taskIds = tasksFor(db, me, now).filter((t) => prefs[topicOf(t)]).map((t) => t.id);
+  const updateIds = feedUpdatesFor(db, me, now).filter((u) => prefs[u.topic]).map((u) => u.id);
+  return [...taskIds, ...updateIds].filter((id) => !readIds.includes(id)).length;
+}
+
+/** Actions pinned first (newest first), then updates on the user's own cases. */
+export function notificationsFor(db: DB, userId: string, now: number): Notification[] {
+  const actions: Notification[] = tasksFor(db, userId, now)
+    .map((t) => ({
+      id: t.id,
+      group: 'action' as const,
+      topic: t.kind === 'dues' ? ('dues' as const) : t.kind === 'vote' ? ('polls' as const) : ('cases' as const),
+      title: t.title,
+      subtitle: t.subtitle,
+      at: t.at,
+      cta: t.cta,
+      task: t,
+      caseId: t.caseId,
+    }))
+    .sort((a, b) => b.at - a.at);
+
+  const updates: Notification[] = [];
+  for (const c of db.cases) {
+    if (c.applicantId !== userId) continue;
+    for (const h of c.history) {
+      if (h.by === userId) continue;
+      const bad = /Rejected|did not pass|without evidence/.test(h.text);
+      const good = /completed|passed|released|Approved/.test(h.text);
+      updates.push({
+        id: `u:${c.id}:${h.at}`,
+        group: 'update',
+        topic: 'cases',
+        title: `Case #${c.caseNumber} · ${h.text.split(' · ')[0]}`,
+        subtitle: h.by === 'system' ? 'Poll closed automatically' : `By ${memberById(db, h.by)?.role ?? 'Committee'}`,
+        at: h.at,
+        caseId: c.id,
+        tone: bad ? 'bad' : good ? 'good' : 'neutral',
       });
     }
   }
+  return [...actions, ...updates.sort((a, b) => b.at - a.at).slice(0, 20)];
+}
 
-  return items.sort((a, b) => {
-    if (a.kind !== b.kind) return a.kind === 'action' ? -1 : 1;
-    return b.at.localeCompare(a.at);
-  });
+/* ───────────── Ledger export ───────────── */
+
+export function ledgerCsv(db: DB, entries: LedgerEntry[]): string {
+  const esc = (v: unknown) => {
+    const s = String(v ?? '');
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const rows = entries.map((e) => [
+    e.id, new Date(e.timestamp).toISOString(), e.type, e.amount, memberById(db, e.memberId ?? '')?.name ?? '', e.monthPaid ?? '',
+    e.caseId ? `#${caseById(db, e.caseId)?.caseNumber ?? ''}` : '', e.mode ?? '', e.reference ?? '', e.note ?? '', memberById(db, e.recordedBy ?? '')?.name ?? '',
+  ]);
+  return [['ID', 'Timestamp', 'Type', 'Amount', 'Member', 'Month', 'Case', 'Mode', 'Reference', 'Note', 'Recorded By'], ...rows].map((r) => r.map(esc).join(',')).join('\n');
 }

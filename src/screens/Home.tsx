@@ -1,811 +1,240 @@
-import {type ReactNode, useState} from 'react';
-import {Avatar} from '@astryxdesign/core/Avatar';
-import {Badge} from '@astryxdesign/core/Badge';
-import {Button} from '@astryxdesign/core/Button';
-import {Card} from '@astryxdesign/core/Card';
-import {ClickableCard} from '@astryxdesign/core/ClickableCard';
-import {Divider} from '@astryxdesign/core/Divider';
-import {EmptyState} from '@astryxdesign/core/EmptyState';
-import {Grid} from '@astryxdesign/core/Grid';
-import {Heading} from '@astryxdesign/core/Heading';
-import {Icon, type IconType} from '@astryxdesign/core/Icon';
-import {HStack, StackItem, VStack} from '@astryxdesign/core/Layout';
-import {Link} from '@astryxdesign/core/Link';
-import {List, ListItem} from '@astryxdesign/core/List';
-import {ProgressBar} from '@astryxdesign/core/ProgressBar';
-import {StatusDot} from '@astryxdesign/core/StatusDot';
-import {Text} from '@astryxdesign/core/Text';
-import {Token} from '@astryxdesign/core/Token';
-import {VisuallyHidden} from '@astryxdesign/core/VisuallyHidden';
-import {
-  AccountLock,
-  AccountWallet1,
-  BasicAdd,
-  BasicCheck,
-  BasicCheckCircle,
-  BasicImageUpload,
-  CommunityClipboardCheck,
-  CommunityClipboardClock,
-  CommunityFiles,
-  CommunityHeart,
-  CommunityThumbDown,
-  CommunityThumbUp,
-  CurrencyCoinRupee,
-  FundReceiptLines,
-  FundScale,
-  FundSupportMoney,
-  TradeChevronRight,
-} from 'finicon';
-import {LedgerRow, TransactionReceiptSheet} from './Ledger';
-import {PaySheet} from './Members';
-import {canViewPollResults, CATEGORY_LABEL, getSettings, inr, lastPoll, monthKey, ROLE_LABEL, tally, tasksFor, type TaskKind} from '../domain';
-import {act, derive} from '../store';
-import {
-  ago,
-  CATEGORY_PHOTO,
-  formatShortDate,
-  FundCard,
-  IconPlate,
-  MemberAvatar,
-  photo,
-  PollCard,
-  RoleToken,
-  SectionHeader,
-  StatPair,
-  TreasuryBento,
-  useMobileLayout,
-  useMobileNavBar,
-} from '../ui';
-import type {Case, DB, LedgerEntry, Member, Vote} from '../types';
+import { motion } from 'motion/react';
+import { ArrowRight, CaretRight, Check, CurrencyInr, Lightning, PencilSimple, Plus, UsersThree } from '@phosphor-icons/react';
+import { canRecordDues, currentPoll, fundBalance, isActive, isOfficial, memberStatus, monthFlows, monthLabel, monthOf, openCaseOf, relTime, tasksFor, timeLeft, unreadCountFor } from '../domain';
+import { LedgerRow, inr, runTask, spotlight } from '../parts';
+import { go, useStore } from '../store';
+import { Avatar, BottomSheet, IBell, IEye, Rupee, spring } from '../ui';
+import type { DB, WelfareCase } from '../types';
 
-const VOTE_LABEL: Record<Vote, string> = {yes: 'Yes', no: 'No', na: 'N/A'};
+export const GOV_STAGES = ['awaiting_approval', 'review', 'sanction', 'disbursement', 'handover'] as const;
+export const govQueue = (db: DB, me: string) => db.cases.filter((c) => (GOV_STAGES as readonly string[]).includes(c.status) && c.applicantId !== me);
 
-const TASK_STYLE: Record<TaskKind, {icon: IconType; context: string}> = {
-  dues: {icon: CurrencyCoinRupee, context: 'Monthly subscription'},
-  vote: {icon: CommunityThumbUp, context: 'Open poll'},
-  approve: {icon: CommunityClipboardCheck, context: 'New request'},
-  sanction: {icon: FundScale, context: 'Awaiting sanction'},
-  review: {icon: CommunityClipboardClock, context: 'Poll not passed'},
-  evidence: {icon: BasicImageUpload, context: 'Evidence needed'},
-  disburse: {icon: FundSupportMoney, context: 'Ready to disburse'},
-  handover: {icon: CommunityHeart, context: 'Ready for handover'},
-};
+/** First open poll this member can still vote on. */
+export const votable = (db: DB, me: string, now: number): WelfareCase | undefined =>
+  db.cases.find((c) => c.status === 'voting' && c.applicantId !== me && !(me in (currentPoll(c)?.votes ?? {})) && isActive(db, me, now)) ?? db.cases.find((c) => c.status === 'voting');
 
-export function Home({db, me, headerBell}: {db: DB; me: Member; headerBell?: ReactNode}) {
-  const {balance, byId, status} = derive(db);
-  const {isPhone} = useMobileLayout();
-  const cfg = getSettings(db);
-  const st = status.get(me.id)!;
-  const tasks = tasksFor(db, me, st);
-  const [paying, setPaying] = useState(false);
-  const [receipt, setReceipt] = useState<LedgerEntry | null>(null);
+export function Home() {
+  const { db, now, me, hideBalance, setHideBalance, openSheet, prefs, readIds } = useStore();
+  if (!me) return null;
+  const tasks = tasksFor(db, me.id, now);
+  const top = tasks[0];
+  const spot = top ? spotlight(db, top, now) : null;
+  const st = memberStatus(db, me.id, now);
+  const balance = fundBalance(db);
+  const actives = db.members.filter((m) => isActive(db, m.id, now)).length;
+  const flows = monthFlows(db, monthOf(now));
+  const recent = [...db.ledger].sort((a, b) => b.timestamp - a.timestamp).slice(0, 4);
+  const unread = unreadCountFor(db, me.id, now, prefs, readIds) > 0;
+  const hour = new Date(now).getHours();
+  const greet = hour < 12 ? 'Namaste,' : hour < 17 ? 'Good afternoon,' : 'Good evening,';
+  const recorder = canRecordDues(me.role);
 
-  useMobileNavBar({hideBar: isPhone});
-
-  const activeCount = [...status.values()].filter((s) => s.active).length;
-  const activePct = db.members.length ? Math.round((activeCount / db.members.length) * 100) : 0;
-  const thisMonthKey = monthKey();
-  const thisMonthEntries = db.ledger.filter((e) => e.type === 'subscription' && e.month === thisMonthKey);
-  const thisMonth = thisMonthEntries.reduce((s, e) => s + e.amount, 0);
-  const thisMonthDisbursed = db.ledger.filter((e) => e.type === 'disbursement' && e.at.slice(0, 7) === thisMonthKey);
-  const thisMonthOut = thisMonthDisbursed.reduce((s, e) => s + -e.amount, 0);
-  const paidMonthPct = db.members.length ? Math.round((thisMonthEntries.length / db.members.length) * 100) : 0;
-  const disbursedEntries = db.ledger.filter((e) => e.type === 'disbursement');
-  const disbursed = -disbursedEntries.reduce((s, e) => s + e.amount, 0);
-  const polls = db.cases.filter((c) => c.status === 'polling');
-  const nowIso = new Date().toISOString();
-  const unvotedOpenPolls = polls
-    .filter((c) => {
-      const p = lastPoll(c);
-      return Boolean(p && nowIso < p.endsAt && st.active && c.memberId !== me.id && !p.votes[me.id]);
-    })
-    .sort((a, b) => (lastPoll(a)?.endsAt ?? '').localeCompare(lastPoll(b)?.endsAt ?? ''));
-  const featuredPoll = unvotedOpenPolls[0];
-  const homeTasks = featuredPoll
-    ? tasks.filter((t) => !(t.kind === 'vote' && t.caseId === featuredPoll.id))
-    : tasks;
-  const latestEntry = db.ledger[db.ledger.length - 1];
-  const supportedPct = db.members.length ? Math.max(10, Math.round((db.cases.length / db.members.length) * 100)) : 10;
-  const streakPct = Math.min(100, Math.round((st.streak / Math.max(1, cfg.activeAfter)) * 100));
-  const recent = db.ledger.slice(-4).reverse();
-  const hasOpenCase = db.cases.some((c) => c.memberId === me.id && c.status !== 'closed');
-  const chevron = <Icon icon={TradeChevronRight} size="sm" color="secondary" />;
-
-  if (isPhone) {
-    const canRecord = me.role === 'treasurer' || me.role === 'admin';
-    const duesTotal = st.dues.length * cfg.fee;
-    const hasDues = st.dues.length > 0;
-    const hasUnvoted = unvotedOpenPolls.length > 0;
-
-    return (
-      <VStack gap={5}>
-        <VisuallyHidden>
-          <Heading level={1}>Home</Heading>
-        </VisuallyHidden>
-
-        {/* C03 Greeting header */}
-        <HStack gap={3} vAlign="center" hAlign="between">
-          <HStack gap={3} vAlign="center">
-            <MemberAvatar id={me.id} name={me.name} size="md" href="#/me" tooltip={false} />
-            <VStack gap={0}>
-              <Text size="sm" color="secondary">Namaste,</Text>
-              <HStack gap={1} vAlign="center" wrap="wrap">
-                <Text weight="semibold">{me.name}</Text>
-                <Text size="sm" color="secondary">
-                  · {me.role !== 'member' ? ROLE_LABEL[me.role] : me.school}
-                </Text>
-              </HStack>
-            </VStack>
-          </HStack>
-          {headerBell}
-        </HStack>
-
-        {/* C05 Fund Card */}
-        <FundCard
-          balance={balance}
-          monthDelta={thisMonth - thisMonthOut}
-          activeCount={activeCount}
-          updatedAgo={latestEntry ? ago(latestEntry.at) : undefined}
-        />
-
-        {/* C06 Quick actions 2x2 */}
-        <Grid columns={{minWidth: 152, max: 2}} gap={2}>
-          <ClickableCard
-            variant="quick-tile"
-            padding={4}
-            label={
-              hasDues
-                ? `Pay dues, ${inr(duesTotal)} due for ${st.dues.length} month${st.dues.length === 1 ? '' : 's'}`
-                : 'Pay dues, all paid'
-            }
-            onClick={hasDues ? () => setPaying(true) : undefined}
-            href={hasDues ? undefined : '#/me'}
-          >
-            <VStack gap={2} hAlign="start">
-              <IconPlate icon={CurrencyCoinRupee} tone={hasDues ? 'warning' : 'accent'} shape="tile" size={40} />
-              <VStack gap={0.5}>
-                <Text weight="semibold">Pay dues</Text>
-                <Text type="supporting" color={hasDues ? 'warning' : 'secondary'} maxLines={2}>
-                  {hasDues ? `${inr(duesTotal)} due · ${st.dues.length} mo` : 'All paid ✓'}
-                </Text>
-              </VStack>
-            </VStack>
-          </ClickableCard>
-
-          <ClickableCard
-            variant="quick-tile"
-            padding={4}
-            label="Raise a case, ask the fund for help"
-            href="#/cases/new"
-          >
-            <VStack gap={2} hAlign="start">
-              <IconPlate icon={CommunityFiles} tone="accent" shape="tile" size={40} />
-              <VStack gap={0.5}>
-                <Text weight="semibold">Raise a case</Text>
-                <Text type="supporting" color="secondary" maxLines={2}>
-                  Ask the fund for help
-                </Text>
-              </VStack>
-            </VStack>
-          </ClickableCard>
-
-          <ClickableCard
-            variant="quick-tile"
-            padding={4}
-            label={
-              polls.length > 0
-                ? `Vote, ${polls.length} poll${polls.length === 1 ? '' : 's'} open`
-                : 'Vote, no open polls'
-            }
-            href={featuredPoll ? `#/cases/${featuredPoll.id}` : '#/cases'}
-          >
-            <VStack gap={2} hAlign="start">
-              <IconPlate icon={CommunityThumbUp} tone={hasUnvoted ? 'warning' : 'accent'} shape="tile" size={40} />
-              <VStack gap={0.5}>
-                <Text weight="semibold">Vote</Text>
-                <Text type="supporting" color={hasUnvoted ? 'warning' : 'secondary'} maxLines={2}>
-                  {polls.length > 0 ? `${polls.length} poll${polls.length === 1 ? '' : 's'} open` : 'No open polls'}
-                </Text>
-              </VStack>
-            </VStack>
-          </ClickableCard>
-
-          {canRecord ? (
-            <ClickableCard
-              variant="quick-tile"
-              padding={4}
-              label="Record payment, mark a member's dues"
-              href="#/members"
-            >
-              <VStack gap={2} hAlign="start">
-                <IconPlate icon={AccountWallet1} tone="accent" shape="tile" size={40} />
-                <VStack gap={0.5}>
-                  <Text weight="semibold">Record payment</Text>
-                  <Text type="supporting" color="secondary" maxLines={2}>
-                    Mark a member’s dues
-                  </Text>
-                </VStack>
-              </VStack>
-            </ClickableCard>
-          ) : (
-            <ClickableCard
-              variant="quick-tile"
-              padding={4}
-              label="Fund ledger, every rupee in the open"
-              href="#/ledger"
-            >
-              <VStack gap={2} hAlign="start">
-                <IconPlate icon={FundReceiptLines} tone="accent" shape="tile" size={40} />
-                <VStack gap={0.5}>
-                  <Text weight="semibold">Fund ledger</Text>
-                  <Text type="supporting" color="secondary" maxLines={2}>
-                    Every rupee, in the open
-                  </Text>
-                </VStack>
-              </VStack>
-            </ClickableCard>
-          )}
-        </Grid>
-
-        {/* C13 Needs you (max 3, excluding featured poll so no poll appears twice) */}
-        {homeTasks.length > 0 && (
-          <VStack gap={2}>
-            <SectionHeader title="Needs you" count={homeTasks.length} actionLabel="See all" actionHref="#/cases" />
-            <Card variant="group" padding={0}>
-              <List hasDividers>
-                {homeTasks.slice(0, 3).map((t, i) => {
-                  const kase = t.caseId ? db.cases.find((x) => x.id === t.caseId) : undefined;
-                  const kasePoll = kase ? lastPoll(kase) : undefined;
-                  const meta = TASK_STYLE[t.kind];
-                  const isDues = t.kind === 'dues';
-                  return (
-                    <ListItem
-                      key={`${t.href}-${i}`}
-                      align="center"
-                      startContent={<IconPlate icon={meta.icon} tone="warning" shape="circle" size={40} />}
-                      label={<Text weight="semibold" maxLines={1}>{kase ? `${t.cta} · Case #${kase.no}` : t.text}</Text>}
-                      description={
-                        <Text type="supporting" color="secondary" maxLines={1}>
-                          {kase
-                            ? `${CATEGORY_LABEL[kase.category]} · ${kasePoll && t.kind === 'vote' ? `closes ${ago(kasePoll.endsAt)}` : meta.context}`
-                            : (t.sub ?? meta.context)}
-                        </Text>
-                      }
-                      endContent={<Token size="sm" color="verb" label={t.cta} />}
-                      onClick={isDues ? () => setPaying(true) : undefined}
-                      href={isDues ? undefined : t.href}
-                    />
-                  );
-                })}
-              </List>
-            </Card>
-          </VStack>
-        )}
-
-        {/* C14 One featured unvoted poll */}
-        {featuredPoll && (
-          <VStack gap={2}>
-            <SectionHeader title="Voting closes soon" actionLabel="All cases" actionHref="#/cases" />
-            <PollCard
-              c={featuredPoll}
-              applicant={byId.get(featuredPoll.memberId)}
-              me={me}
-              isActiveMember={st.active}
-              activeAfter={cfg.activeAfter}
-              eligibleCount={activeCount}
-            />
-          </VStack>
-        )}
-
-        {/* C17 This month */}
-        <VStack gap={2}>
-          <SectionHeader title="This month" />
-          <StatPair
-            left={{
-              label: 'Paid in',
-              value: inr(thisMonth),
-              sub: `${thisMonthEntries.length} payment${thisMonthEntries.length === 1 ? '' : 's'}`,
-            }}
-            right={{
-              label: 'Paid out',
-              value: inr(thisMonthOut),
-              sub: `${thisMonthDisbursed.length} case${thisMonthDisbursed.length === 1 ? '' : 's'}`,
-            }}
-          />
-        </VStack>
-
-        {/* C10 Recent activity × 4 */}
-        <VStack gap={2}>
-          <SectionHeader title="Recent activity" actionLabel="Full ledger" actionHref="#/ledger" />
-          <Card variant="group" padding={0}>
-            <List hasDividers>
-              {recent.map((e) => (
-                <LedgerRow key={e.id} db={db} e={e} when={formatShortDate(e.at)} onSelect={() => setReceipt(e)} />
-              ))}
-            </List>
-          </Card>
-        </VStack>
-
-        <PaySheet isOpen={paying} onClose={() => setPaying(false)} member={me} dues={st.dues} fee={cfg.fee} isSelf />
-        <TransactionReceiptSheet db={db} entry={receipt} onClose={() => setReceipt(null)} />
-      </VStack>
-    );
-  }
-
-  const quickAction =
-    st.dues.length > 0 ? (
-      <Button
-        label={`Pay ${inr(st.dues.length * cfg.fee)}`}
-        variant="primary"
-        size={isPhone ? 'lg' : 'md'}
-        width={isPhone ? 'full' : undefined}
-        icon={<Icon icon={CurrencyCoinRupee} />}
-        onClick={() => setPaying(true)}
-      />
-    ) : st.active && !hasOpenCase ? (
-      <Button
-        label="New case"
-        variant="primary"
-        size={isPhone ? 'lg' : 'md'}
-        width={isPhone ? 'full' : undefined}
-        icon={<Icon icon={BasicAdd} />}
-        href="#/cases/new"
-      />
-    ) : undefined;
-
-  const greetingHeader = isPhone ? (
-    <VStack gap={3} hAlign="stretch">
-      <VStack gap={1}>
-        <HStack gap={2} vAlign="center" wrap="wrap">
-          <Text color="secondary">Namaste</Text>
-          <RoleToken role={me.role} />
-        </HStack>
-        <Heading level={1} type="display-3" textWrap="balance">{me.name.split(' ')[0]}</Heading>
-      </VStack>
-      {quickAction}
-    </VStack>
-  ) : (
-    <HStack gap={3} vAlign="end" wrap="wrap">
-      <StackItem size="fill">
-        <VStack gap={1}>
-          <HStack gap={2} vAlign="center" wrap="wrap">
-            <Text color="secondary">Namaste</Text>
-            <RoleToken role={me.role} />
-          </HStack>
-          <Heading level={1} type="display-3" textWrap="balance">{me.name.split(' ')[0]}</Heading>
-        </VStack>
-      </StackItem>
-      {quickAction}
-    </HStack>
-  );
+  const quick = [
+    { label: 'Pay Dues', Icon: CurrencyInr, dot: st.unpaid.length > 0, on: () => openSheet({ kind: 'dues', memberId: me.id }) },
+    { label: 'Raise Case', Icon: Plus, on: () => go('/cases/new') },
+    { label: 'Vote', Icon: Check, on: () => { const c = votable(db, me.id, now); go(c ? `/cases/${c.id}` : '/cases?f=voting'); } },
+    recorder ? { label: 'Record Pay', Icon: PencilSimple, on: () => go('/members') } : { label: 'Members', Icon: UsersThree, on: () => go('/members') },
+  ];
 
   return (
-    <VStack gap={isPhone ? 5 : 6}>
-      {greetingHeader}
+    <div className="screen">
+      <header className="row gap10" style={{ marginBottom: 16 }}>
+        <button onClick={() => go('/me')} aria-label="Profile" style={{ borderRadius: 999 }}>
+          <Avatar m={me} size={44} db={db} now={now} dot />
+        </button>
+        <div className="grow">
+          <div style={{ font: '500 1.25rem/1.25 var(--fb)', color: 'var(--gray-text)' }}>{greet}</div>
+          <div style={{ font: '700 1.75rem/1.25 var(--fh)', color: 'var(--ink)' }} className="ellipsis">{me.name}</div>
+        </div>
+        <button className="icon-btn" aria-label="Notifications" onClick={() => go('/notifications')}>
+          <IBell size={18} color="#000505" />
+          {unread && <i style={{ position: 'absolute', top: 7, right: 7, width: 9, height: 9, borderRadius: 999, background: 'var(--orange)', border: '1.5px solid #fff', boxSizing: 'content-box' }} />}
+        </button>
+      </header>
 
-      <TreasuryBento
-        featured={{
-          label: 'Welfare fund balance',
-          value: inr(balance),
-          delta: `+${inr(thisMonth)}`,
-          deltaColor: 'green',
-          trend: 'up',
-          sub: `${thisMonthEntries.length} subscriptions collected this month · Open ledger`,
-          href: '#/ledger',
-          isMaskToggleable: true,
-        }}
-        kpis={[
-          {
-            label: 'Active teachers',
-            value: String(activeCount),
-            delta: `${activePct}%`,
-            deltaColor: 'green',
-            trend: 'up',
-            sub: `of ${db.members.length} enrolled`,
-            href: '#/members',
-          },
-          {
-            label: 'Disbursed',
-            value: inr(disbursed),
-            delta: `${disbursedEntries.length} cases`,
-            deltaColor: 'blue',
-            sub: 'Total welfare paid out',
-            href: '#/cases',
-          },
-          {
-            label: 'Open polls',
-            value: String(polls.length),
-            delta: polls.length > 0 ? 'Live' : 'Quiet',
-            deltaColor: polls.length > 0 ? 'green' : 'default',
-            sub: `${db.cases.filter((c) => c.status !== 'closed').length} active cases`,
-            href: '#/cases',
-          },
-          {
-            label: 'Your dues',
-            value: inr(st.dues.length * cfg.fee),
-            delta: st.dues.length > 0 ? `${st.dues.length} due` : 'Paid',
-            deltaColor: st.dues.length > 0 ? 'orange' : 'green',
-            sub: `${st.streak} mo streak · ${st.active ? 'Active' : 'Building'}`,
-            onClick: st.dues.length > 0 ? () => setPaying(true) : undefined,
-            href: st.dues.length > 0 ? undefined : '#/me',
-          },
-        ]}
-        chartTitle="Participation"
-        chartSubtitle="Enrolled teachers to active voters & cases"
-        highlightLabel="Active rate"
-        highlightValue={`${activePct}%`}
-        highlightDelta={`${activeCount}/${db.members.length}`}
-        highlightColor="green"
-        stages={[
-          {label: 'Enrolled', value: String(db.members.length), pct: 100},
-          {label: 'Active', value: String(activeCount), pct: activePct},
-          {label: 'Paid mo.', value: String(thisMonthEntries.length), pct: paidMonthPct},
-          {label: 'Cases', value: String(db.cases.length), pct: supportedPct},
-        ]}
-        gauge={{
-          title: 'Your membership',
-          value: `${st.streak} mo`,
-          valueLabel: st.active ? 'Active member' : `of ${cfg.activeAfter} mo needed`,
-          pct: streakPct,
-          footerLabel: st.dues.length > 0 ? 'Current dues' : 'Eligibility',
-          footerValue: st.dues.length > 0 ? inr(st.dues.length * cfg.fee) : st.active ? 'Voting unlocked' : `${Math.max(0, cfg.activeAfter - st.streak)} mo left`,
-          href: '#/me',
-        }}
-        mobileCollapsibleCharts={{
-          title: 'Participation & membership streak',
-          summary: `${activePct}% active teachers · Your streak: ${st.streak} mo`,
-        }}
-      />
-
-      {tasks.length > 0 && (
-        <VStack gap={3}>
-          <HStack gap={2} vAlign="center">
-            <Heading level={2}>Needs your attention</Heading>
-            <Badge label={String(tasks.length)} variant="orange" />
-          </HStack>
-          <Card variant="gpay-poll" padding={0}>
-            <List hasDividers density="spacious">
-              {tasks.map((t, i) => {
-                const kase = t.caseId ? db.cases.find((x) => x.id === t.caseId) : undefined;
-                const applicant = kase ? byId.get(kase.memberId) : undefined;
-                const meta = TASK_STYLE[t.kind];
-                const isDues = t.kind === 'dues';
-                return (
-                  <ListItem
-                    key={`${t.href}-${i}`}
-                    align={isPhone ? 'start' : 'center'}
-                    startContent={
-                      applicant ? (
-                        <MemberAvatar id={applicant.id} name={applicant.name} size="md" tooltip={false} />
-                      ) : (
-                        <Card variant="icon-plate-warning" width={40} height={40} padding={0}>
-                          <HStack width="100%" height="100%" hAlign="center" vAlign="center">
-                            <Icon icon={meta.icon} size="sm" color="inherit" />
-                          </HStack>
-                        </Card>
-                      )
-                    }
-                    label={
-                      <Text weight="semibold" textWrap="pretty">
-                        {kase ? kase.title : 'Monthly subscription dues'}
-                      </Text>
-                    }
-                    description={
-                      <VStack gap={1}>
-                        <Text type="supporting" color="secondary" textWrap="pretty">
-                          {applicant
-                            ? `${applicant.name} · ${meta.context}`
-                            : t.sub ?? meta.context}
-                        </Text>
-                        {isPhone && (
-                          <HStack gap={2} vAlign="center" wrap="wrap">
-                            <Token
-                              size="sm"
-                              color="orange"
-                              icon={<Icon icon={meta.icon} size="xsm" color="inherit" />}
-                              label={t.cta}
-                            />
-                            {t.amount !== undefined && (
-                              <Text weight="bold" hasTabularNumbers textWrap="nowrap">
-                                {inr(t.amount)}
-                              </Text>
-                            )}
-                          </HStack>
-                        )}
-                      </VStack>
-                    }
-                    endContent={
-                      isPhone ? (
-                        chevron
-                      ) : (
-                        <HStack gap={2} vAlign="center">
-                          <VStack gap={1} hAlign="end">
-                            {t.amount !== undefined && (
-                              <Text weight="bold" hasTabularNumbers textWrap="nowrap">
-                                {inr(t.amount)}
-                              </Text>
-                            )}
-                            <Token
-                              size="sm"
-                              color="orange"
-                              icon={<Icon icon={meta.icon} size="xsm" color="inherit" />}
-                              label={t.cta}
-                            />
-                          </VStack>
-                          {chevron}
-                        </HStack>
-                      )
-                    }
-                    onClick={isDues ? () => setPaying(true) : undefined}
-                    href={isDues ? undefined : t.href}
-                  />
-                );
-              })}
-            </List>
-          </Card>
-        </VStack>
+      {spot && top && (
+        <motion.button
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          whileTap={{ scale: 0.985 }}
+          transition={spring}
+          onClick={() => runTask(top, me.id, openSheet, go)}
+          style={{
+            position: 'relative',
+            overflow: 'hidden',
+            width: '100%',
+            minHeight: 112,
+            borderRadius: 24,
+            background: 'var(--ink)',
+            border: '1px solid rgba(255,120,0,0.42)',
+            boxShadow: 'var(--sh-card)',
+            textAlign: 'left',
+            padding: '16px 18px',
+            marginBottom: 14,
+            display: 'block',
+          }}
+        >
+          <span
+            aria-hidden
+            style={{
+              position: 'absolute',
+              right: -36,
+              top: -28,
+              width: 220,
+              height: 165,
+              borderRadius: '50%',
+              background: 'radial-gradient(closest-side, rgba(255,120,0,0.68), rgba(0,5,5,0))',
+              pointerEvents: 'none',
+            }}
+          />
+          <span className="row gap6" style={{ position: 'relative' }}>
+            <motion.i animate={{ opacity: [1, 0.35, 1] }} transition={{ repeat: Infinity, duration: 1.8 }} style={{ width: 8, height: 8, borderRadius: 999, background: 'var(--orange)' }} />
+            <span style={{ font: '700 1.1rem/1.2 var(--fb)', letterSpacing: '0.06em', color: '#ffb570', textTransform: 'uppercase' }}>{spot.label}</span>
+          </span>
+          <span style={{ position: 'relative', display: 'block', font: '700 1.65rem/1.25 var(--fh)', color: '#fff', marginTop: 9, paddingRight: 8 }}>{spot.title}</span>
+          <span className="row between gap8" style={{ position: 'relative', marginTop: 8 }}>
+            <span className="ellipsis" style={{ font: '400 1.25rem/1.3 var(--fb)', color: '#c4c6cc' }}>{spot.sub}</span>
+            <span className="row" style={{ minHeight: 32, padding: '0 12px 0 14px', borderRadius: 999, background: '#fff', gap: 5, font: '700 1.25rem/1 var(--fh)', color: 'var(--ink)', flex: 'none' }}>
+              {spot.cta} <ArrowRight size={13} weight="bold" />
+            </span>
+          </span>
+        </motion.button>
       )}
 
-      <VStack gap={3}>
-        <HStack gap={2} vAlign="center">
-          <StackItem size="fill">
-            <HStack gap={2} vAlign="center">
-              <Heading level={2}>Voting now</Heading>
-              {polls.length > 0 && <Badge label={String(polls.length)} variant="blue" />}
-            </HStack>
-          </StackItem>
-          <Link href="#/cases" color="secondary">All cases</Link>
-        </HStack>
-        {polls.length ? (
-          <VStack gap={3}>
-            {polls.map((c) => (
-              <GPayPollCard
-                key={c.id}
-                c={c}
-                applicant={byId.get(c.memberId)}
-                me={me}
-                isActiveMember={st.active}
-              />
-            ))}
-          </VStack>
-        ) : (
-          <Card padding={5}>
-            <EmptyState
-              isCompact
-              icon={<Icon icon={BasicCheckCircle} size="md" color="success" />}
-              title="No open polls"
-              description="New requests appear here once approved for voting."
-            />
-          </Card>
-        )}
-      </VStack>
+      <section className="card" style={{ borderRadius: 24, padding: '18px 16px 18px 20px', background: 'linear-gradient(135deg, #ffffff 0%, #f8f9fb 100%)' }}>
+        <div className="row between">
+          <span style={{ font: '600 1.1rem/1.2 var(--fb)', letterSpacing: '0.06em', color: 'var(--gray-text)' }}>SHARED FUND BALANCE</span>
+          <button className="icon-btn sm" aria-label={hideBalance ? 'Show balance' : 'Hide balance'} aria-pressed={hideBalance} onClick={() => setHideBalance(!hideBalance)}>
+            <IEye off={hideBalance} />
+          </button>
+        </div>
+        <div className="h-hero" style={{ marginTop: 2 }}>
+          <Rupee value={balance} hidden={hideBalance} />
+        </div>
+        <div style={{ font: '500 1.2rem/1.35 var(--fb)', color: 'var(--gray-text)', marginTop: 4 }}>
+          {hideBalance ? 'Balance hidden · Tap eye to reveal' : `Updated ${relTime(recent[0]?.timestamp ?? now, now).replace('Just now', 'just now')} · Append-only ledger`}
+        </div>
+        <div className="row gap8" style={{ marginTop: 18, alignItems: 'flex-end' }}>
+          <div className="row gap6 grow" style={{ flexWrap: 'wrap' }}>
+            <span className="chip pearl num">{actives} Active</span>
+            <span className="chip green num">+{inr(flows.inflow)}</span>
+            <span className="chip pearl num">{db.members.length} Members</span>
+          </div>
+          <motion.button
+            whileTap={{ scale: 0.9 }}
+            aria-label={recorder ? 'Record a payment' : 'Pay dues'}
+            onClick={() => (recorder ? go('/members') : openSheet({ kind: 'dues', memberId: me.id }))}
+            className="circle hit-expand"
+            style={{ width: 42, height: 42, background: 'var(--ink)' }}
+          >
+            <Plus size={18} weight="bold" color="#fff" />
+          </motion.button>
+        </div>
+      </section>
 
-      <VStack gap={3}>
-        <HStack gap={2} vAlign="center">
-          <StackItem size="fill"><Heading level={2}>Recent activity</Heading></StackItem>
-          <Link href="#/ledger" color="secondary">Full ledger</Link>
-        </HStack>
-        <Card padding={0} elevation="low">
-          <List hasDividers density="spacious">
-            {recent.map((e) => <LedgerRow key={e.id} db={db} e={e} when={ago(e.at)} onSelect={() => setReceipt(e)} />)}
-          </List>
-        </Card>
-      </VStack>
+      <div className="quick-grid">
+        {quick.map(({ label, Icon, dot, on }) => (
+          <motion.button key={label} whileTap={{ scale: 0.92 }} onClick={on} className="col" style={{ alignItems: 'center', gap: 8, minWidth: 0 }}>
+            <span className="circle" style={{ position: 'relative', width: 52, height: 52, background: '#fff', border: '1px solid var(--card-line)', boxShadow: 'var(--sh-btn)' }}>
+              <Icon size={20} weight="bold" color="#000505" />
+              {dot && <i style={{ position: 'absolute', top: 3, right: 5, width: 9, height: 9, borderRadius: 999, background: 'var(--orange)', border: '1.5px solid #fff', boxSizing: 'content-box' }} />}
+            </span>
+            <span className="center" style={{ font: '600 1.2rem/1.2 var(--fb)', color: 'var(--body)', wordBreak: 'keep-all' }}>{label}</span>
+          </motion.button>
+        ))}
+      </div>
 
-      <PaySheet isOpen={paying} onClose={() => setPaying(false)} member={me} dues={st.dues} fee={cfg.fee} isSelf />
-      <TransactionReceiptSheet db={db} entry={receipt} onClose={() => setReceipt(null)} />
-    </VStack>
+      <div className="row between" style={{ marginBottom: 8 }}>
+        <h2 className="h-card">Recent Activity</h2>
+        <button className="link" onClick={() => go('/ledger')}>
+          Open Ledger <CaretRight size={13} weight="bold" />
+        </button>
+      </div>
+      <div className="card" style={{ padding: '4px 0' }}>
+        {recent.map((e) => (
+          <LedgerRow key={e.id} db={db} e={e} variant="home" onClick={() => openSheet({ kind: 'receipt', ledgerId: e.id })} />
+        ))}
+      </div>
+    </div>
   );
 }
 
-/** Google Pay–inspired welfare poll card: person-first header with prominent tabular amount, sleek consensus rail, and full-width pill actions. */
-function GPayPollCard({
-  c,
-  applicant,
-  me,
-  isActiveMember,
-}: {
-  c: Case;
-  applicant?: Member;
-  me: Member;
-  isActiveMember: boolean;
-}) {
-  const {isPhone} = useMobileLayout();
-  const p = lastPoll(c)!;
-  const showResults = canViewPollResults(me.role);
-  const t = showResults ? tally(p) : undefined;
-  const counted = t ? t.yes + t.no : 0;
-  const totalVotes = t ? counted + t.na : 0;
-  const yesPct = t && counted ? Math.round((t.yes / counted) * 100) : 0;
-  const isPassing = yesPct > 50;
-  const myVote = p.votes[me.id];
-  const isOwn = c.memberId === me.id;
-  const isOpen = new Date().toISOString() < p.endsAt;
-  const canQuickVote = isActiveMember && !isOwn && isOpen;
-
-  const castVote = (v: Vote) => {
-    if (myVote === v) return;
-    act(
-      {type: 'vote', caseId: c.id, vote: v},
-      {
-        text: myVote ? `Vote updated to ${VOTE_LABEL[v]} on #${c.no}` : `Voted ${VOTE_LABEL[v]} on #${c.no}`,
-        tone: 'success',
-        uniqueId: `vote-${c.id}`,
-        action: {label: 'Open case', href: `#/cases/${c.id}`},
-      },
-    );
-  };
-
+export function OrbSheet() {
+  const { db, now, me, sheet, openSheet } = useStore();
+  if (!me) return null;
+  const st = memberStatus(db, me.id, now);
+  const open = openCaseOf(db, me.id);
+  const v = votable(db, me.id, now);
+  const p = v && currentPoll(v);
+  const official = isOfficial(me.role);
+  const queue = govQueue(db, me.id).length;
+  const actives = db.members.filter((m) => isActive(db, m.id, now)).length;
+  const close = () => openSheet(null);
+  const cap = Math.min(db.settings.maxCaseAmount, fundBalance(db));
+  const items = [
+    {
+      title: 'Pay Monthly Dues',
+      sub: st.unpaid.length ? (st.missed.length ? `${st.unpaid.length} months · ${inr(st.due)} due` : `${monthLabel(monthOf(now))} grace month · ${inr(st.due)} due`) : 'All months paid · Thank you',
+      bg: 'var(--emerald-soft)',
+      icon: <CurrencyInr size={17} weight="bold" color="#007a4b" />,
+      on: () => openSheet({ kind: 'dues', memberId: me.id }),
+    },
+    {
+      title: 'Raise a New Case',
+      sub: !st.active ? `Locked · ${st.monthsToActive} more months to unlock` : open ? `Case #${open.caseNumber} already open` : `Active ${st.streak} mo · Eligible up to ${inr(cap)}`,
+      bg: 'var(--orange-soft)',
+      icon: <Plus size={17} weight="bold" color="#ff7800" />,
+      on: () => (close(), go('/cases/new')),
+    },
+    {
+      title: 'Vote on Open Polls',
+      sub: v && p ? `Case #${v.caseNumber} closes in ${timeLeft(p.closesAt - now)}` : 'No polls open right now',
+      bg: 'var(--pearl)',
+      icon: <Check size={17} weight="bold" color="#000505" />,
+      on: () => (close(), go(v ? `/cases/${v.id}` : '/cases')),
+    },
+    {
+      title: 'Members Directory',
+      sub: `${db.members.length} teachers · ${actives} active`,
+      bg: 'var(--pearl)',
+      icon: <UsersThree size={17} weight="bold" color="#000505" />,
+      on: () => (close(), go('/members')),
+    },
+    ...(official
+      ? [
+          {
+            title: 'Management Queue',
+            sub: `${queue} governance item${queue === 1 ? '' : 's'} awaiting action`,
+            bg: 'var(--ink)',
+            icon: <Lightning size={17} weight="fill" color="#ff7800" />,
+            on: () => (close(), go('/management')),
+          },
+        ]
+      : []),
+  ];
   return (
-    <Card variant="gpay-poll" padding={0}>
-      <VStack gap={0}>
-        <List density="spacious">
-          <ListItem
-            href={`#/cases/${c.id}`}
-            align={isPhone ? 'start' : 'center'}
-            startContent={
-              applicant ? (
-                <MemberAvatar id={applicant.id} name={applicant.name} size="md" tooltip={false} />
-              ) : (
-                <Avatar src={photo(CATEGORY_PHOTO[c.category])} name={c.title} shape="rounded" size="md" tooltip={false} />
-              )
-            }
-            label={
-              <Text weight="semibold" textWrap="pretty">
-                {c.title}
-              </Text>
-            }
-            description={
-              <VStack gap={1}>
-                <Text type="supporting" color="secondary" textWrap="pretty">
-                  {applicant ? `${applicant.name} · ` : ''}{CATEGORY_LABEL[c.category]}
-                </Text>
-                {isPhone && (
-                  <HStack gap={2} vAlign="center" wrap="wrap">
-                    <Text size="lg" weight="bold" hasTabularNumbers textWrap="nowrap">
-                      {inr(c.amount)}
-                    </Text>
-                    <Text type="supporting" color="secondary" textWrap="nowrap">
-                      · Ends {ago(p.endsAt)}
-                    </Text>
-                  </HStack>
-                )}
-              </VStack>
-            }
-            endContent={
-              isPhone ? (
-                <Icon icon={TradeChevronRight} size="sm" color="secondary" />
-              ) : (
-                <HStack gap={1.5} vAlign="center">
-                  <VStack gap={0} hAlign="end">
-                    <Text size="lg" weight="bold" hasTabularNumbers textWrap="nowrap">
-                      {inr(c.amount)}
-                    </Text>
-                    <Text type="supporting" color="secondary" textWrap="nowrap">
-                      Ends {ago(p.endsAt)}
-                    </Text>
-                  </VStack>
-                  <Icon icon={TradeChevronRight} size="sm" color="secondary" />
-                </HStack>
-              )
-            }
-          />
-        </List>
-
-        <VStack paddingInline={4} paddingBlockStart={1} paddingBlockEnd={4} gap={2}>
-          {showResults ? (
-            <>
-              <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
-                <HStack gap={1.5} vAlign="center" wrap="wrap">
-                  <StatusDot
-                    variant={isPassing ? 'success' : 'warning'}
-                    label={isPassing ? 'Leading to pass' : 'Below 50%'}
-                  />
-                  <Text type="supporting" weight="semibold" hasTabularNumbers>
-                    {yesPct}% Yes
-                  </Text>
-                  <Text type="supporting" color="secondary" hasTabularNumbers>
-                    · {totalVotes} vote{totalVotes === 1 ? '' : 's'}
-                  </Text>
-                </HStack>
-                <HStack gap={2} vAlign="center">
-                  {myVote && (
-                    <HStack gap={1} vAlign="center">
-                      <Icon icon={BasicCheckCircle} size="xsm" color="success" />
-                      <Text type="supporting" color="accent" weight="medium">
-                        Voted {VOTE_LABEL[myVote]}
-                      </Text>
-                    </HStack>
-                  )}
-                  <Token
-                    size="sm"
-                    color="gray"
-                    icon={<Icon icon={AccountLock} size="xsm" color="inherit" />}
-                    label="Admin only"
-                  />
-                </HStack>
-              </HStack>
-              <ProgressBar
-                label={`${yesPct}% Yes`}
-                isLabelHidden
-                value={yesPct}
-                max={100}
-                variant={isPassing ? 'success' : 'warning'}
-              />
-            </>
-          ) : (
-            <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
-              <HStack gap={1.5} vAlign="center">
-                <StatusDot variant="accent" isPulsing label="Secret ballot open" />
-                <Text type="supporting" color="secondary" textWrap="pretty">
-                  Vote independently · results visible to Admin only
-                </Text>
-              </HStack>
-              {myVote && (
-                <HStack gap={1} vAlign="center">
-                  <Icon icon={BasicCheckCircle} size="xsm" color="success" />
-                  <Text type="supporting" color="accent" weight="medium">
-                    Voted {VOTE_LABEL[myVote]}
-                  </Text>
-                </HStack>
-              )}
-            </HStack>
-          )}
-        </VStack>
-
-        <Divider isFullBleed />
-
-        <VStack paddingInline={4} paddingBlock={3} gap={2}>
-          {canQuickVote ? (
-            <>
-              <Grid columns={3} gap={2}>
-                <Button
-                  label="Yes"
-                  size={isPhone ? 'md' : 'sm'}
-                  width="full"
-                  variant={myVote === 'yes' ? 'primary' : 'secondary'}
-                  icon={<Icon icon={myVote === 'yes' ? BasicCheck : CommunityThumbUp} size="xsm" />}
-                  aria-pressed={myVote === 'yes'}
-                  onClick={() => castVote('yes')}
-                />
-                <Button
-                  label="No"
-                  size={isPhone ? 'md' : 'sm'}
-                  width="full"
-                  variant={myVote === 'no' ? 'primary' : 'secondary'}
-                  icon={<Icon icon={myVote === 'no' ? BasicCheck : CommunityThumbDown} size="xsm" />}
-                  aria-pressed={myVote === 'no'}
-                  onClick={() => castVote('no')}
-                />
-                <Button
-                  label="N/A"
-                  size={isPhone ? 'md' : 'sm'}
-                  width="full"
-                  variant={myVote === 'na' ? 'primary' : 'secondary'}
-                  icon={myVote === 'na' ? <Icon icon={BasicCheck} size="xsm" /> : undefined}
-                  aria-pressed={myVote === 'na'}
-                  onClick={() => castVote('na')}
-                />
-              </Grid>
-              {isPhone && (
-                <HStack hAlign="between" vAlign="center">
-                  <Text type="supporting" color="secondary">
-                    Tap Yes, No, or N/A to vote
-                  </Text>
-                  <Link href={`#/cases/${c.id}`} color="accent">Details</Link>
-                </HStack>
-              )}
-            </>
-          ) : (
-            <HStack gap={2} vAlign="center" hAlign="between">
-              <Text type="supporting" color="secondary">
-                {isOwn ? 'Your welfare request' : !isActiveMember ? 'Active members can vote' : 'Voting closed'}
-              </Text>
-              <Link href={`#/cases/${c.id}`} color="accent">View case</Link>
-            </HStack>
-          )}
-        </VStack>
-      </VStack>
-    </Card>
+    <BottomSheet open={sheet?.kind === 'orb'} onClose={close} title="PRTU Quick Actions" sub="Fast single-tap access · Role aware">
+      <div className="col gap8">
+        {items.map((it, i) => (
+          <motion.button
+            key={it.title}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.035 * i, ...spring }}
+            whileTap={{ scale: 0.98 }}
+            onClick={it.on}
+            className="row gap12"
+            style={{ minHeight: 56, borderRadius: 16, background: 'var(--canvas)', padding: '10px 14px 10px 10px', textAlign: 'left' }}
+          >
+            <span className="circle" style={{ width: 38, height: 38, background: it.bg }}>{it.icon}</span>
+            <span className="grow col" style={{ gap: 2 }}>
+              <span style={{ font: '600 1.4rem/1.25 var(--fh)', color: 'var(--ink)' }}>{it.title}</span>
+              <span className="sub ellipsis">{it.sub}</span>
+            </span>
+            <CaretRight size={14} weight="bold" color="#5f5d5e" />
+          </motion.button>
+        ))}
+      </div>
+    </BottomSheet>
   );
 }

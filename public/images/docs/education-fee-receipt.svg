@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 440" width="640" height="440">
+  <rect width="640" height="440" fill="#EFF0F2"/>
+  <rect x="44" y="24" width="552" height="392" rx="14" fill="#FFFFFF" stroke="#E2E5EA" stroke-width="2"/>
+  <rect x="44" y="24" width="552" height="68" rx="14" fill="#000505"/>
+  <rect x="44" y="72" width="552" height="20" fill="#000505"/>
+  <text x="72" y="55" font-family="Inter, system-ui, sans-serif" font-size="18" font-weight="700" fill="#FFFFFF">OSMANIA ENGINEERING COLLEGE · FEE STRUCTURE</text>
+  <text x="72" y="74" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#FF7800">ACADEMIC YEAR 2026–27 · ADMISSION REF #OEC-2026-884</text>
+  <text x="72" y="128" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="600" fill="#858283">STUDENT / BENEFICIARY</text>
+  <text x="72" y="148" font-family="Inter, system-ui, sans-serif" font-size="15" font-weight="700" fill="#000505">P. Akhila (Daughter · B.Tech Semester 1)</text>
+  <text x="430" y="128" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="600" fill="#858283">RECEIPT NO.</text>
+  <text x="430" y="148" font-family="Inter, system-ui, sans-serif" font-size="15" font-weight="700" fill="#000505">FEE-2026-1904</text>
+  <line x1="72" y1="168" x2="568" y2="168" stroke="#E5E7EB" stroke-width="1.5"/>
+  <text x="72" y="202" font-family="Inter, system-ui, sans-serif" font-size="14" fill="#18181B">1. Annual Tuition &amp; Academic Fee</text>
+  <text x="568" y="202" text-anchor="end" font-family="Inter, system-ui, sans-serif" font-size="14" font-weight="600" fill="#000505">₹18,000</text>
+  <text x="72" y="236" font-family="Inter, system-ui, sans-serif" font-size="14" fill="#18181B">2. University Examination &amp; Lab Fee</text>
+  <text x="568" y="236" text-anchor="end" font-family="Inter, system-ui, sans-serif" font-size="14" font-weight="600" fill="#000505">₹4,500</text>
+  <text x="72" y="270" font-family="Inter, system-ui, sans-serif" font-size="14" fill="#18181B">3. Library &amp; Study Material Deposit</text>
+  <text x="568" y="270" text-anchor="end" font-family="Inter, system-ui, sans-serif" font-size="14" font-weight="600" fill="#000505">₹2,500</text>
+  <line x1="72" y1="296" x2="568" y2="296" stroke="#E5E7EB" stroke-width="1.5"/>
+  <text x="72" y="332" font-family="Inter, system-ui, sans-serif" font-size="15" font-weight="700" fill="#000505">TOTAL VERIFIED FEE PAYABLE</text>
+  <text x="568" y="332" text-anchor="end" font-family="Inter, system-ui, sans-serif" font-size="20" font-weight="700" fill="#000505">₹25,000</text>
+  <rect x="72" y="362" width="186" height="28" rx="14" fill="#E6F9F1"/>
+  <text x="165" y="380" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700" fill="#018F58">✓ PRINCIPAL COUNTERSIGNED</text>
+  <text x="568" y="380" text-anchor="end" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#858283">Office of the Registrar</text>
+</svg>

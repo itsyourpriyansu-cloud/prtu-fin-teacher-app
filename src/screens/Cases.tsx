@@ -1,780 +1,343 @@
-import {useMemo, useState, type FormEvent} from 'react';
-import {AlertDialog} from '@astryxdesign/core/AlertDialog';
-import {Avatar} from '@astryxdesign/core/Avatar';
-import {Badge} from '@astryxdesign/core/Badge';
-import {Banner} from '@astryxdesign/core/Banner';
-import {Button} from '@astryxdesign/core/Button';
-import {Card} from '@astryxdesign/core/Card';
-import {ClickableCard} from '@astryxdesign/core/ClickableCard';
-import {EmptyState} from '@astryxdesign/core/EmptyState';
-import {FileInput} from '@astryxdesign/core/FileInput';
-import {Grid} from '@astryxdesign/core/Grid';
-import {Heading} from '@astryxdesign/core/Heading';
-import {Icon} from '@astryxdesign/core/Icon';
-import {IconButton} from '@astryxdesign/core/IconButton';
-import {HStack, VStack} from '@astryxdesign/core/Layout';
-import {List, ListItem} from '@astryxdesign/core/List';
-import {NumberInput} from '@astryxdesign/core/NumberInput';
-import {RadioList, RadioListItem} from '@astryxdesign/core/RadioList';
-import {Selector} from '@astryxdesign/core/Selector';
-import {Tab, TabList} from '@astryxdesign/core/TabList';
-import {Text} from '@astryxdesign/core/Text';
-import {TextArea} from '@astryxdesign/core/TextArea';
-import {TextInput} from '@astryxdesign/core/TextInput';
-import {Token} from '@astryxdesign/core/Token';
-import {VisuallyHidden} from '@astryxdesign/core/VisuallyHidden';
-import {AccountLock, BasicAdd} from 'finicon';
-import {CATEGORY_LABEL, getSettings, inr, lastPoll, tasksFor, type CaseInput} from '../domain';
-import {act, derive, getDB} from '../store';
-import {
-  asFiles,
-  BackLink,
-  BentoKpiCard,
-  caseLabel,
-  caseTone,
-  CATEGORY_ICON,
-  CATEGORY_PHOTO,
-  CaseStatus,
-  CategoryToken,
-  date,
-  FilterChips,
-  FiltersSheet,
-  PageTitle,
-  photo,
-  PhotoBanner,
-  SearchField,
-  StatPair,
-  StatusPill,
-  StickyActions,
-  SuccessState,
-  toDocs,
-  useMobileLayout,
-  useMobileNavBar,
-} from '../ui';
-import type {Case, Category, DB, Member} from '../types';
+import { AnimatePresence, motion } from 'motion/react';
+import { useMemo, useRef, useState } from 'react';
+import { ArrowRight, CaretDown, CaretRight, Check, LockSimple, Plus } from '@phosphor-icons/react';
+import { CATEGORIES, currentPoll, fundBalance, isOpen, memberById, memberStatus, openCaseOf, tasksFor } from '../domain';
+import { CaseRow, inr } from '../parts';
+import { compressImage, go, useStore } from '../store';
+import { Empty, Field, Filters, ILock, ISearch, IUpload, TopBar, spring } from '../ui';
+import type { Category, NewDoc } from '../types';
 
-const FILTERS = [
-  {key: 'all', label: 'All', badge: 'neutral'},
-  {key: 'action', label: 'Needs me', badge: 'orange'},
-  {key: 'open', label: 'In progress', badge: 'blue'},
-  {key: 'mine', label: 'My cases', badge: 'neutral'},
-  {key: 'closed', label: 'Closed', badge: 'green'},
-] as const;
-type Filter = (typeof FILTERS)[number]['key'];
-type SortKey = 'newest' | 'amount-desc' | 'amount-asc';
+type F = 'all' | 'mine' | 'voting' | 'mycases' | 'closed';
+type SortBy = 'newest' | 'amount' | 'closing';
 
-const SORT_OPTIONS = [
-  {value: 'newest', label: 'Newest first'},
-  {value: 'amount-desc', label: 'Highest amount'},
-  {value: 'amount-asc', label: 'Lowest amount'},
-];
-
-const CATEGORIES = Object.keys(CATEGORY_LABEL) as Category[];
-const CATEGORY_SHORT: Record<Category, string> = {
-  medical: 'Medical',
-  accident: 'Accident',
-  death: 'Funeral',
-  education: 'Education',
-  marriage: 'Marriage',
-  calamity: 'Calamity',
-  other: 'Other',
-};
-
-function caseRowStatus(c: Case, needsMyAction: boolean): {label: string; tone: ReturnType<typeof caseTone>} {
-  if (needsMyAction) {
-    return {
-      label: c.status === 'polling' ? 'Your vote needed' : 'Review needed',
-      tone: 'warning',
-    };
-  }
-  if (c.status === 'polling') {
-    const p = lastPoll(c);
-    if (p) {
-      const days = Math.max(0, Math.ceil((new Date(p.endsAt).getTime() - Date.now()) / 86_400_000));
-      return {
-        label: days > 0 ? `Voting open · ${days}d left` : 'Voting open',
-        tone: 'accent',
-      };
-    }
-  }
-  return {label: caseLabel(c), tone: caseTone(c)};
-}
-
-export function Cases({db, me}: {db: DB; me: Member}) {
-  const {byId, status} = derive(db);
-  const {isPhone} = useMobileLayout();
-  const [filter, setFilter] = useState<Filter>('all');
-  const [category, setCategory] = useState<Category | 'all'>('all');
-  const [sort, setSort] = useState<SortKey>('newest');
+export function Cases({ query }: { query: URLSearchParams }) {
+  const { db, now, me } = useStore();
+  const [f, setF] = useState<F>((query.get('f') as F) || 'all');
+  const [cat, setCat] = useState<'all' | Category>('all');
+  const [sort, setSort] = useState<SortBy>('newest');
   const [q, setQ] = useState('');
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  if (!me) return null;
+  const st = memberStatus(db, me.id, now);
+  const mine = openCaseOf(db, me.id);
+  const needs = new Set(tasksFor(db, me.id, now).map((t) => t.caseId));
+  const open = db.cases.filter(isOpen);
+  const disbursed = db.ledger.filter((e) => e.type === 'disbursement').reduce((s, e) => s - e.amount, 0);
+  const completed = db.cases.filter((c) => c.closingOutcome === 'completed').length;
+  const locked = !st.active;
 
-  const navAddButton = useMemo(
-    () =>
-      isPhone ? (
-        <IconButton
-          label="New case"
-          tooltip="New case"
-          variant="secondary"
-          size="md"
-          icon={<Icon icon={BasicAdd} />}
-          href="#/cases/new"
-        />
-      ) : undefined,
-    [isPhone],
-  );
-  useMobileNavBar({trailingAction: navAddButton});
-
-  const mineTasks = new Set(tasksFor(db, me, status.get(me.id)!).map((t) => t.href));
-
-  const counts: Record<Filter, number> = {
-    all: db.cases.length,
-    action: db.cases.filter((c) => mineTasks.has(`#/cases/${c.id}`)).length,
-    open: db.cases.filter((c) => c.status !== 'closed').length,
-    mine: db.cases.filter((c) => c.memberId === me.id).length,
-    closed: db.cases.filter((c) => c.status === 'closed').length,
-  };
-
-  const openCases = db.cases.filter((c) => c.status !== 'closed');
-  const pollingCount = db.cases.filter((c) => c.status === 'polling').length;
-  const completedCount = db.cases.filter((c) => c.closedAs === 'completed').length;
-  const activeAsk = openCases.reduce((s, c) => s + c.amount, 0);
-  const disbursedTotal = db.ledger.filter((e) => e.type === 'disbursement').reduce((s, e) => s + -e.amount, 0);
-
-  const list = db.cases
+  const list = [...db.cases]
+    .filter((c) =>
+      f === 'mine'
+        ? needs.has(c.id)
+        : f === 'voting'
+          ? c.status === 'voting'
+          : f === 'mycases'
+            ? c.applicantId === me.id
+            : f === 'closed'
+              ? c.status === 'closed'
+              : true,
+    )
+    .filter((c) => cat === 'all' || c.category === cat)
     .filter((c) => {
-      if (filter === 'action' && !mineTasks.has(`#/cases/${c.id}`)) return false;
-      if (filter === 'open' && c.status === 'closed') return false;
-      if (filter === 'closed' && c.status !== 'closed') return false;
-      if (filter === 'mine' && c.memberId !== me.id) return false;
-      if (category !== 'all' && c.category !== category) return false;
-      const s = q.trim().toLowerCase();
-      return !s || `${c.no} ${c.title} ${CATEGORY_LABEL[c.category]} ${byId.get(c.memberId)?.name ?? ''}`.toLowerCase().includes(s);
+      const s = q.trim().toLowerCase().replace(/^#/, '');
+      if (!s) return true;
+      const who = memberById(db, c.applicantId);
+      return `${c.caseNumber} ${c.title} ${c.category} ${who?.name} ${who?.district}`.toLowerCase().includes(s);
     })
-    .slice()
     .sort((a, b) => {
-      if (sort === 'amount-desc') return b.amount - a.amount;
-      if (sort === 'amount-asc') return a.amount - b.amount;
-      return b.createdAt.localeCompare(a.createdAt);
+      if (sort === 'amount') return b.amount - a.amount || b.caseNumber - a.caseNumber;
+      if (sort === 'closing') {
+        const pa = a.status === 'voting' ? currentPoll(a)?.closesAt ?? Infinity : Infinity;
+        const pb = b.status === 'voting' ? currentPoll(b)?.closesAt ?? Infinity : Infinity;
+        return pa - pb || b.caseNumber - a.caseNumber;
+      }
+      return b.caseNumber - a.caseNumber;
     });
 
-  const resetAll = () => {
-    setQ('');
-    setCategory('all');
-    setSort('newest');
-    setFilter('all');
-  };
-
-  const hasSheetFilters = category !== 'all' || sort !== 'newest';
-  const activeRemovable = [
-    ...(category !== 'all'
-      ? [{key: 'category', label: CATEGORY_LABEL[category], onRemove: () => setCategory('all')}]
-      : []),
-    ...(sort !== 'newest'
-      ? [{key: 'sort', label: SORT_OPTIONS.find((s) => s.value === sort)?.label ?? sort, onRemove: () => setSort('newest')}]
-      : []),
+  const stats = [
+    { label: 'Open Requests', value: String(open.length), color: 'var(--ink)' },
+    { label: 'Voting Open', value: String(db.cases.filter((c) => c.status === 'voting').length), color: 'var(--orange-text)' },
+    { label: 'Disbursed', value: inr(disbursed), color: 'var(--ink)' },
+    { label: 'Completed', value: String(completed), color: 'var(--emerald-text)' },
   ];
 
-  const emptyAction =
-    q || category !== 'all' ? <Button label="Clear filters" variant="secondary" onClick={resetAll} />
-    : filter === 'mine' ? <Button label="Raise a case" variant="primary" href="#/cases/new" />
-    : filter !== 'all' ? <Button label="Show all cases" variant="secondary" onClick={() => setFilter('all')} />
-    : undefined;
-
-  if (isPhone) {
-    return (
-      <VStack gap={3}>
-        <PageTitle title="Cases" />
-
-        <VStack gap={2}>
-          <SearchField
-            label="Search cases"
-            placeholder="Search cases, names or #no"
-            value={q}
-            onChange={setQ}
-          />
-          <FilterChips
-            label="Filter cases"
-            options={FILTERS.map((f) => ({value: f.key, label: f.label, count: counts[f.key]}))}
-            value={filter}
-            onChange={(v) => setFilter(v as Filter)}
-            onOpenFilters={() => setFiltersOpen(true)}
-            hasActiveFilters={hasSheetFilters}
-            activeRemovable={activeRemovable}
-          />
-        </VStack>
-
-        <StatPair
-          left={{label: 'Open requests', value: String(counts.open), sub: `${pollingCount} voting`}}
-          right={{label: 'Disbursed', value: inr(disbursedTotal), sub: `${completedCount} completed`}}
-        />
-
-        {list.length ? (
-          <Card variant="group" padding={0}>
-            <List hasDividers>
-              {list.map((c) => {
-                const applicant = byId.get(c.memberId);
-                const needsMyAction = mineTasks.has(`#/cases/${c.id}`);
-                const stPill = caseRowStatus(c, needsMyAction);
-                return (
-                  <ListItem
-                    key={c.id}
-                    align="start"
-                    startContent={
-                      <Avatar
-                        src={photo(CATEGORY_PHOTO[c.category])}
-                        name={CATEGORY_LABEL[c.category]}
-                        shape="rounded"
-                        size={48}
-                        tooltip={false}
-                      />
-                    }
-                    label={
-                      <Text weight="semibold" maxLines={2}>
-                        {c.title}
-                      </Text>
-                    }
-                    description={
-                      <VStack gap={1.5}>
-                        <HStack gap={1} vAlign="center" wrap="wrap">
-                          <Text type="supporting" color="secondary" hasTabularNumbers>
-                            #{c.no} ·
-                          </Text>
-                          <Icon icon={CATEGORY_ICON[c.category]} size="xsm" color="secondary" />
-                          <Text type="supporting" color="secondary" textWrap="pretty">
-                            {CATEGORY_SHORT[c.category]} · {applicant?.name ?? 'Member'}
-                          </Text>
-                        </HStack>
-                        <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
-                          <StatusPill tone={stPill.tone} label={stPill.label} isPulsing={c.status === 'polling'} />
-                          <Text weight="semibold" color="primary" hasTabularNumbers textWrap="nowrap">
-                            {inr(c.amount)}
-                          </Text>
-                        </HStack>
-                      </VStack>
-                    }
-                    href={`#/cases/${c.id}`}
-                  />
-                );
-              })}
-            </List>
-          </Card>
-        ) : (
-          <Card variant="group" padding={6}>
-            <EmptyState
-              isCompact
-              title={q || category !== 'all' ? 'No matching cases' : 'No cases here'}
-              description={
-                q ? `No cases match "${q.trim()}".`
-                : category !== 'all' ? `No ${CATEGORY_LABEL[category].toLowerCase()} cases in this tab.`
-                : filter === 'action' ? 'Nothing needs your action right now.'
-                : filter === 'mine' ? 'You have not raised any welfare case yet.'
-                : 'Try another filter.'
-              }
-              actions={emptyAction}
-            />
-          </Card>
-        )}
-
-        <FiltersSheet
-          isOpen={filtersOpen}
-          onClose={() => setFiltersOpen(false)}
-          resultCount={list.length}
-          hasActiveFilters={hasSheetFilters}
-          onReset={() => {
-            setCategory('all');
-            setSort('newest');
-          }}
-          sections={[
-            {
-              key: 'category',
-              label: 'Category',
-              value: category,
-              onChange: (v) => setCategory(v as Category | 'all'),
-              options: [
-                {value: 'all', label: 'All categories'},
-                ...CATEGORIES.map((cat) => ({
-                  value: cat,
-                  label: CATEGORY_LABEL[cat],
-                  icon: CATEGORY_ICON[cat],
-                })),
-              ],
-            },
-            {
-              key: 'sort',
-              label: 'Sort by',
-              value: sort,
-              onChange: (v) => setSort(v as SortKey),
-              options: SORT_OPTIONS,
-            },
-          ]}
-        />
-      </VStack>
-    );
-  }
+  const sortLabel: Record<SortBy, string> = { newest: 'Newest', amount: 'Highest ₹', closing: 'Closing soon' };
 
   return (
-    <VStack gap={5}>
-      <PageTitle
-        title="Cases"
-        subtitle={`${counts.open} in progress · ${counts.closed} closed`}
-        action={
-          <Button
-            label="New case"
-            variant="primary"
-            size="md"
-            icon={<Icon icon={BasicAdd} />}
-            href="#/cases/new"
-          />
+    <div className="screen">
+      <header className="row between" style={{ marginBottom: 16, minHeight: 40 }}>
+        <h1 className="h-screen">Cases</h1>
+        {locked ? (
+          <button className="pill-btn pearl" style={{ color: 'var(--gray-text)' }} onClick={() => go('/cases/new')}>
+            <LockSimple size={12} weight="bold" /> Raise
+          </button>
+        ) : (
+          <button className="pill-btn" onClick={() => go('/cases/new')}>
+            <Plus size={12} weight="bold" /> Raise
+          </button>
+        )}
+      </header>
+
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 16 }}>
+        {stats.map((s) => (
+          <div key={s.label} className="card" style={{ borderRadius: 18, padding: '12px 14px', boxShadow: 'var(--sh-btn)' }}>
+            <div style={{ font: '500 1.15rem/1.3 var(--fb)', color: 'var(--gray-text)' }}>{s.label}</div>
+            <div className="num" style={{ font: '700 1.75rem/1.25 var(--fh)', color: s.color, marginTop: 3 }}>{s.value}</div>
+          </div>
+        ))}
+      </div>
+
+      {locked && <InactiveGuard streak={st.streak} need={db.settings.activeMonthsRequired} />}
+      {!locked && mine && <OpenCaseGuard num={mine.caseNumber} id={mine.id} />}
+
+      <label className="search" style={{ marginBottom: 12 }}>
+        <ISearch size={15} />
+        <input placeholder="Search title, member, or #1007..." value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search cases" />
+      </label>
+
+      <Filters<F>
+        value={f}
+        onChange={setF}
+        label="Case filter"
+        options={[
+          { id: 'all', label: 'All' },
+          { id: 'mine', label: `Needs me${needs.size ? ` (${needs.size})` : ''}` },
+          { id: 'voting', label: 'Voting' },
+          { id: 'mycases', label: 'My cases' },
+          { id: 'closed', label: 'Closed' },
+        ]}
+        extra={
+          <>
+            <label className={`filter ${cat !== 'all' ? 'on' : ''}`} style={{ position: 'relative' }}>
+              {cat !== 'all' && <span className="bg" />}
+              {cat === 'all' ? 'Category' : CAT_LABEL[cat]} <CaretDown size={11} weight="bold" />
+              <select value={cat} onChange={(e) => setCat(e.target.value as 'all' | Category)} aria-label="Category filter" style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' }}>
+                <option value="all">All categories</option>
+                {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </label>
+            <label className={`filter ${sort !== 'newest' ? 'on' : ''}`} style={{ position: 'relative' }}>
+              {sort !== 'newest' && <span className="bg" />}
+              {sortLabel[sort]} <CaretDown size={11} weight="bold" />
+              <select value={sort} onChange={(e) => setSort(e.target.value as SortBy)} aria-label="Sort cases" style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' }}>
+                <option value="newest">Newest first</option>
+                <option value="amount">Highest amount</option>
+                <option value="closing">Closing soonest</option>
+              </select>
+            </label>
+          </>
         }
       />
 
-      <Grid columns={2} gap={3}>
-        <BentoKpiCard
-          item={{
-            label: 'In progress',
-            value: String(counts.open),
-            delta: `${pollingCount} live`,
-            deltaColor: 'green',
-            sub: `${inr(activeAsk)} total active ask`,
-          }}
-        />
-        <BentoKpiCard
-          item={{
-            label: 'Completed',
-            value: String(completedCount),
-            delta: `${counts.closed} closed`,
-            deltaColor: 'blue',
-            sub: `${db.cases.length} total cases recorded`,
-          }}
-        />
-      </Grid>
-
-      <Grid columns={{minWidth: 200, max: 2}} gap={3}>
-        <TextInput label="Search cases" isLabelHidden type="search" startIcon="search" placeholder="Search by applicant, title, category or #" value={q} onChange={setQ} hasClear />
-        <Selector
-          label="Sort cases"
-          isLabelHidden
-          value={sort}
-          onChange={(v) => v && setSort(v as SortKey)}
-          options={SORT_OPTIONS}
-        />
-      </Grid>
-
-      <HStack gap={2} wrap="wrap" vAlign="center">
-        <Token
-          size="sm"
-          label="All categories"
-          color={category === 'all' ? 'blue' : 'default'}
-          onClick={() => setCategory('all')}
-        />
-        {CATEGORIES.map((cat) => {
-          const isSelected = category === cat;
-          return (
-            <Token
-              key={cat}
-              size="sm"
-              label={CATEGORY_LABEL[cat]}
-              color={isSelected ? 'blue' : 'default'}
-              icon={<Icon icon={CATEGORY_ICON[cat]} size="xsm" color="inherit" />}
-              onClick={() => setCategory(isSelected ? 'all' : cat)}
-              onRemove={isSelected ? () => setCategory('all') : undefined}
-            />
-          );
-        })}
-      </HStack>
-
-      <TabList value={filter} onChange={(v) => setFilter(v as Filter)} edge="bleed" hasDivider>
-        {FILTERS.map((f) => (
-          <Tab
-            key={f.key}
-            value={f.key}
-            label={f.label}
-            endContent={counts[f.key] > 0 && f.key !== 'all' ? <Badge label={String(counts[f.key])} variant={f.badge} /> : undefined}
-          />
-        ))}
-      </TabList>
-      {list.length ? (
-        <Card padding={0} elevation="low">
-          <List hasDividers density="spacious">
-            {list.map((c) => {
-              const applicant = byId.get(c.memberId);
-              return (
-                <ListItem
-                  key={c.id}
-                  align="center"
-                  label={
-                    <Text weight="semibold" textWrap="pretty">
-                      {c.title}
-                    </Text>
-                  }
-                  description={
-                    <VStack gap={1}>
-                      <HStack gap={2} vAlign="center" wrap="wrap">
-                        <CategoryToken category={c.category} />
-                        <Text type="supporting" color="secondary">{applicant?.name ?? 'Member'}</Text>
-                      </HStack>
-                      <CaseStatus c={c} />
-                    </VStack>
-                  }
-                  startContent={
-                    <Avatar
-                      src={photo(CATEGORY_PHOTO[c.category])}
-                      name={CATEGORY_LABEL[c.category]}
-                      shape="rounded"
-                      size="lg"
-                      tooltip={false}
-                    />
-                  }
-                  endContent={
-                    <VStack gap={0.5} hAlign="end">
-                      <Text weight="semibold" hasTabularNumbers textWrap="nowrap">{inr(c.amount)}</Text>
-                      <Text type="supporting" color="secondary" textWrap="nowrap">#{c.no} · {date(c.createdAt)}</Text>
-                    </VStack>
-                  }
-                  href={`#/cases/${c.id}`}
-                />
-              );
-            })}
-          </List>
-        </Card>
-      ) : (
-        <Card padding={6}>
-          <EmptyState
-            isCompact
-            title={q || category !== 'all' ? 'No matching cases' : 'No cases here'}
-            description={
-              q ? `No cases match "${q.trim()}".`
-              : category !== 'all' ? `No ${CATEGORY_LABEL[category].toLowerCase()} cases in this tab.`
-              : filter === 'action' ? 'Nothing needs your action right now.'
-              : filter === 'mine' ? 'You have not raised any welfare case yet.'
-              : 'Try another filter.'
+      <motion.div layout className="card" style={{ marginTop: 14, padding: '3px 0' }}>
+        {list.length ? (
+          list.map((c) => <CaseRow key={c.id} db={db} c={c} now={now} onClick={() => go(`/cases/${c.id}`)} />)
+        ) : (
+          <Empty
+            title="You're all caught up"
+            body="No matching cases or pending actions right now. Try clearing your filters or check back later."
+            action={
+              <button className="btn pearl" style={{ minHeight: 42, fontSize: '1.3rem' }} onClick={() => (setF('all'), setCat('all'), setSort('newest'), setQ(''))}>
+                Clear Filters
+              </button>
             }
-            actions={emptyAction}
           />
-        </Card>
-      )}
-    </VStack>
+        )}
+      </motion.div>
+    </div>
   );
 }
 
-const RELATIONS = ['Self', 'Spouse', 'Son', 'Daughter', 'Father', 'Mother', 'Other'];
-type Errors = Partial<Record<'title' | 'beneficiary' | 'amount' | 'description', string>>;
-const err = (message?: string) => (message ? {type: 'error' as const, message} : undefined);
-
-export function NewCase({db, me}: {db: DB; me: Member}) {
-  const {status, balance} = derive(db);
-  const {isPhone, isVeryNarrow} = useMobileLayout();
-  const cfg = getSettings(db);
-  const st = status.get(me.id)!;
-  const open = db.cases.find((c) => c.memberId === me.id && c.status !== 'closed');
-  const [v, setV] = useState<Omit<CaseInput, 'docs'>>({
-    title: '',
-    category: 'medical',
-    beneficiary: me.name,
-    relation: 'Self',
-    amount: 0,
-    description: '',
-  });
-  const [files, setFiles] = useState<File[]>([]);
-  const [er, setEr] = useState<Errors>({});
-  const [busy, setBusy] = useState(false);
-  const [confirmDiscard, setConfirmDiscard] = useState(false);
-  const [submitted, setSubmitted] = useState<{id: string; no: number; title: string; amount: number} | null>(null);
-
-  const isDirty = Boolean(
-    v.title.trim() ||
-    v.amount > 0 ||
-    v.description.trim() ||
-    files.length > 0 ||
-    v.relation !== 'Self' ||
-    v.category !== 'medical' ||
-    (v.beneficiary.trim() && v.beneficiary.trim() !== me.name),
+export function InactiveGuard({ streak, need, cta }: { streak: number; need: number; cta?: boolean }) {
+  const { openSheet, me } = useStore();
+  return (
+    <div className="card" style={{ borderRadius: 20, borderColor: 'var(--orange-line)', boxShadow: 'var(--sh-btn)', padding: '16px', marginBottom: 14, display: 'flex', gap: 12 }}>
+      <span className="circle" style={{ width: 38, height: 38, background: 'var(--orange-soft)' }}>
+        <ILock size={15} color="#9c4500" />
+      </span>
+      <div className="grow">
+        <div style={{ font: '700 1.45rem/1.25 var(--fh)', color: 'var(--ink)' }}>{need} Continuous Months Required</div>
+        <p style={{ font: '400 1.25rem/1.4 var(--fb)', color: 'var(--gray-text)', margin: '4px 0 10px' }}>
+          Complete {Math.max(0, need - streak)} more continuous paid months to raise a case or vote on polls.
+        </p>
+        <div className="row gap8">
+          <div className="progress grow" style={{ background: 'var(--pearl)' }}>
+            <motion.i initial={{ scaleX: 0 }} animate={{ scaleX: Math.min(1, streak / need) }} transition={{ ...spring, delay: 0.1 }} />
+          </div>
+          <span className="num" style={{ font: '700 1.15rem/1 var(--fb)', color: 'var(--orange-text)', whiteSpace: 'nowrap' }}>{streak} / {need} mo</span>
+        </div>
+        {cta && me && (
+          <button className="link" style={{ marginTop: 8 }} onClick={() => openSheet({ kind: 'dues', memberId: me.id })}>
+            Pay dues to stay on track <ArrowRight size={13} weight="bold" />
+          </button>
+        )}
+      </div>
+    </div>
   );
+}
 
-  const requestCancel = () => {
-    if (submitted || !isDirty) {
-      location.hash = '#/cases';
-      return;
+function OpenCaseGuard({ num, id }: { num: number; id: string }) {
+  return (
+    <div className="card" style={{ borderRadius: 20, boxShadow: 'var(--sh-btn)', padding: '16px 18px', marginBottom: 14, display: 'flex', gap: 10 }}>
+      <i style={{ width: 10, height: 10, borderRadius: 999, background: 'var(--orange)', marginTop: 5, flex: 'none' }} />
+      <div className="grow">
+        <div className="t-title14">You already have Case #{num} open</div>
+        <div style={{ font: '400 1.25rem/1.35 var(--fb)', color: 'var(--gray-text)', marginTop: 4 }}>Only one open case per member at a time.</div>
+        <button className="row link" style={{ color: 'var(--ink)', marginTop: 4 }} onClick={() => go(`/cases/${id}`)}>
+          View Case #{num} <CaretRight size={13} weight="bold" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const CAT_LABEL: Record<Category, string> = { Medical: 'Medical', Accident: 'Accident', 'Death / Funeral': 'Funeral', Education: 'Education', Marriage: 'Marriage', 'Natural calamity': 'Calamity', Other: 'Family' };
+
+export function RaiseCase() {
+  const { db, now, me, dispatch, openModal, toast } = useStore();
+  const [cat, setCat] = useState<Category>('Medical');
+  const [title, setTitle] = useState('');
+  const [ben, setBen] = useState('');
+  const [rel, setRel] = useState('Self');
+  const [amount, setAmount] = useState('');
+  const [desc, setDesc] = useState('');
+  const [docs, setDocs] = useState<(NewDoc & { size: number })[]>([]);
+  const [tried, setTried] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
+  const nextNum = useMemo(() => Math.max(1000, ...db.cases.map((c) => c.caseNumber)) + 1, [db.cases]);
+  if (!me) return null;
+
+  const st = memberStatus(db, me.id, now);
+  const mine = openCaseOf(db, me.id);
+  const { minCaseAmount: min, maxCaseAmount: max } = db.settings;
+  const cap = Math.min(max, fundBalance(db));
+  const amt = Number(amount.replace(/\D/g, '')) || 0;
+  const errors = {
+    title: title.trim().length < 5 ? 'Give the case a title of at least 5 letters.' : null,
+    ben: !ben.trim() ? 'Add who the help is for.' : null,
+    rel: !rel.trim() ? 'Add the relation.' : null,
+    amount: amt < min ? `Enter at least ${inr(min)}.` : amt > cap ? `Amount can be at most ${inr(cap)}.` : null,
+    desc: desc.trim().length < 20 ? 'Describe what happened in a little more detail (20+ letters).' : null,
+  };
+  const ok = Object.values(errors).every((e) => !e);
+  const blocked = !st.active || !!mine;
+
+  const submit = () => {
+    setTried(true);
+    if (!ok || blocked) return;
+    const next = dispatch({ type: 'createCase', category: cat, title, beneficiary: ben, relation: rel, amount: amt, description: desc, documents: docs.map(({ name, dataUrl }) => ({ name, dataUrl })) });
+    if (next) {
+      const c = next.cases[next.cases.length - 1];
+      toast(`Case #${c.caseNumber} sent for approval`);
+      location.replace(`#/cases/${c.id}`);
     }
-    setConfirmDiscard(true);
   };
 
-  useMobileNavBar({
-    backHref: '#/cases',
-    backLabel: 'Cases',
-    onBack: isPhone ? requestCancel : undefined,
-    inlineTitle: 'New case',
-  });
-
-  const set = <K extends keyof typeof v>(k: K, val: (typeof v)[K]) => {
-    setV((x) => ({...x, [k]: val}));
-    if (k in er) setEr((prev) => ({...prev, [k]: undefined}));
-  };
-
-  const setRelation = (rel: string) => {
-    setV((x) => {
-      let beneficiary = x.beneficiary;
-      if (rel !== 'Self' && beneficiary === me.name) beneficiary = '';
-      if (rel === 'Self') beneficiary = me.name;
-      return {...x, relation: rel, beneficiary};
-    });
-    setEr((prev) => ({...prev, beneficiary: undefined}));
-  };
-
-  const max = Math.min(cfg.caseCap, balance);
-  const errorCount = Object.values(er).filter(Boolean).length;
-  const descLen = v.description.trim().length;
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    const next: Errors = {};
-    if (v.title.trim().length < 5) next.title = 'Give a short title (at least 5 characters).';
-    if (v.beneficiary.trim().length < 3) next.beneficiary = 'Enter the beneficiary name.';
-    if (!(v.amount >= cfg.caseMin && v.amount <= max)) next.amount = `Enter an amount between ${inr(cfg.caseMin)} and ${inr(max)}.`;
-    if (v.description.trim().length < 20) next.description = 'Describe the need in at least 20 characters.';
-    setEr(next);
-    const first = Object.keys(next)[0];
-    if (first) return document.querySelector<HTMLElement>(`form [name="${first}"]`)?.focus();
+  const addFiles = async (list: FileList | null) => {
+    if (!list) return;
     setBusy(true);
-    const docs = await toDocs(files, 'request', me.id);
-    setBusy(false);
-    if (act({type: 'createCase', input: {...v, docs}}, 'Case submitted to the President & Secretary')) {
-      const created = getDB().cases[0]; // reducer prepends the new case
-      setSubmitted({id: created.id, no: created.no, title: created.title, amount: created.amount});
+    try {
+      const added = await Promise.all([...list].slice(0, 4).map((f) => compressImage(f)));
+      setDocs((d) => [...d, ...added].slice(0, 5));
+    } catch (e) {
+      toast((e as Error).message, 'err');
+    } finally {
+      setBusy(false);
     }
   };
-
-  const blocked = !st.active
-    ? `Only active members can raise a case. You have ${st.streak} of ${cfg.activeAfter} continuous months paid.`
-    : open ? `You already have an open case (#${open.no}). You can raise a new one once it is closed.` : '';
-
-  if (submitted) {
-    return (
-      <VStack gap={4}>
-        <Card variant="group" padding={5}>
-          <SuccessState
-            title={`Case #${submitted.no} submitted`}
-            subtitle={`${submitted.title} · ${inr(submitted.amount)} sent to the President & Secretary for review.`}
-            doneLabel="Done"
-            onDone={() => {
-              location.hash = '#/cases';
-            }}
-            secondaryLabel="View case"
-            secondaryHref={`#/cases/${submitted.id}`}
-          />
-        </Card>
-      </VStack>
-    );
-  }
 
   return (
-    <VStack gap={isPhone ? 4 : 5}>
-      {isPhone ? (
-        <VisuallyHidden>
-          <Heading level={1}>New case</Heading>
-        </VisuallyHidden>
-      ) : (
-        <>
-          <BackLink href="#/cases" label="Cases" onBack={requestCancel} />
-          <PageTitle title="New case" subtitle="Ask the welfare fund for support" />
-        </>
-      )}
+    <>
+      <div className="screen no-dock has-cta">
+        <TopBar title="Raise a Case" fallback="/cases" right={<span className="chip pearl num" style={{ minWidth: 58 }}>#{nextNum}</span>} />
 
-      {blocked ? (
-        <Card variant="group" padding={6}>
-          <EmptyState
-            icon={<Icon icon={AccountLock} size="lg" />}
-            title="You can't raise a case yet"
-            description={blocked}
-            actions={
-              open ? (
-                <Button label={`Open case #${open.no}`} variant="secondary" href={`#/cases/${open.id}`} />
-              ) : (
-                <Button label="Pay dues" variant="primary" href="#/me" />
-              )
-            }
-          />
-        </Card>
-      ) : (
-        <form onSubmit={submit} noValidate>
-          <VStack gap={isPhone ? 4 : 5}>
-            {/* S05 / F-13: How it works banner FIRST */}
-            <Banner
-              status="info"
-              title="How it works"
-              description={`President & Secretary review → active members vote for ${cfg.pollDays} day${cfg.pollDays === 1 ? '' : 's'} (passes at >50% Yes) → both sanction → Treasurer disburses.`}
-            />
+        {!st.active ? (
+          <InactiveGuard streak={st.streak} need={db.settings.activeMonthsRequired} cta />
+        ) : mine ? (
+          <OpenCaseGuard num={mine.caseNumber} id={mine.id} />
+        ) : (
+          <div className="row gap6" style={{ justifyContent: 'center', minHeight: 38, padding: '6px 12px', borderRadius: 12, background: 'var(--emerald-soft)', font: '600 1.2rem/1.3 var(--fb)', color: 'var(--emerald-text)', marginBottom: 12, textAlign: 'center' }}>
+            <Check size={14} weight="bold" color="#007a4b" style={{ flex: 'none' }} />
+            <span className="num">Active ({st.streak} mo) · 0 Open Cases · Max {inr(cap)}</span>
+          </div>
+        )}
 
-            {!isPhone && (
-              <PhotoBanner id={CATEGORY_PHOTO[v.category]} ratio={3} alt={CATEGORY_LABEL[v.category]} isPriority>
-                <VStack gap={0.5}>
-                  <Text weight="semibold" color="inherit">{CATEGORY_LABEL[v.category]}</Text>
-                  <Text type="supporting" color="inherit">Up to {inr(max)} available from the welfare fund</Text>
-                </VStack>
-              </PhotoBanner>
-            )}
-
-            {errorCount > 1 && (
-              <Banner
-                status="error"
-                title={`Please check ${errorCount} highlighted fields`}
-                description="Review the fields marked below before submitting your case."
+        <fieldset disabled={blocked} className="card" style={{ padding: 18, margin: 0, opacity: blocked ? 0.55 : 1 }}>
+          <span className="field-label">Category</span>
+          <div style={{ marginBottom: 16 }}>
+            <Filters<Category> inline value={cat} onChange={setCat} label="Category" options={CATEGORIES.map((c) => ({ id: c, label: CAT_LABEL[c] }))} />
+          </div>
+          <Field label="Case title" hint={<span className="num">{title.trim().length}/60 · min 5</span>} error={tried ? errors.title : null}>
+            <input className={`input ${tried && errors.title ? 'bad' : ''}`} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Spouse Cardiac Surgery Assistance" maxLength={60} />
+          </Field>
+          <div className="two-col-form">
+            <Field label="Beneficiary" error={tried ? errors.ben : null}>
+              <input className={`input ${tried && errors.ben ? 'bad' : ''}`} value={ben} onChange={(e) => setBen(e.target.value)} placeholder={me.name} />
+            </Field>
+            <Field label="Relation" error={tried ? errors.rel : null}>
+              <select className="input" value={rel} onChange={(e) => setRel(e.target.value)}>
+                {['Self', 'Spouse', 'Son', 'Daughter', 'Father', 'Mother', 'Other'].map((r) => (
+                  <option key={r}>{r}</option>
+                ))}
+              </select>
+            </Field>
+          </div>
+          <Field label={`Requested amount (${inr(min)} – ${inr(max)})`} error={tried || amt ? errors.amount : null}>
+            <div className="row" style={{ minHeight: 50, borderRadius: 12, background: 'var(--canvas)', border: `1px solid ${amt && errors.amount ? 'var(--red)' : 'var(--input-line)'}`, padding: '0 14px', gap: 6 }}>
+              <span style={{ font: '700 1.9rem/1 var(--fh)', color: 'var(--ink)' }}>₹</span>
+              <input
+                inputMode="numeric"
+                aria-label="Requested amount"
+                className="num"
+                value={amt ? amt.toLocaleString('en-IN') : ''}
+                onChange={(e) => setAmount(e.target.value.replace(/\D/g, '').slice(0, 8))}
+                placeholder="45,000"
+                style={{ flex: 1, minWidth: 0, border: 0, outline: 0, background: 'none', font: '700 1.9rem/1 var(--fh)', color: 'var(--ink)' }}
               />
-            )}
-
-            {/* Category choice tiles (7 tiles: 4+3 at 390px, all visible without horizontal scroll) */}
-            <VStack gap={2}>
-              <Heading level={2}>What is it for?</Heading>
-              <Grid columns={{minWidth: isVeryNarrow ? 92 : 78, max: 4}} gap={2}>
-                {CATEGORIES.map((cat) => {
-                  const selected = v.category === cat;
-                  return (
-                    <ClickableCard
-                      key={cat}
-                      variant={selected ? 'choice-tile-selected' : 'choice-tile'}
-                      padding={2}
-                      label={CATEGORY_LABEL[cat]}
-                      onClick={() => set('category', cat)}
-                    >
-                      <VStack gap={1.5} hAlign="center" vAlign="center" height="100%">
-                        <Icon icon={CATEGORY_ICON[cat]} size="md" color={selected ? 'accent' : 'secondary'} />
-                        <Text size="xsm" weight={selected ? 'semibold' : 'medium'} color={selected ? 'accent' : 'primary'} textWrap="nowrap">
-                          {CATEGORY_SHORT[cat]}
-                        </Text>
-                      </VStack>
-                    </ClickableCard>
-                  );
-                })}
-              </Grid>
-            </VStack>
-
-            {/* Request details (unified single JSX tree — fixes F-36) */}
-            <Card variant="group" padding={4}>
-              <VStack gap={4}>
-                <TextInput
-                  label="Title"
-                  htmlName="title"
-                  value={v.title}
-                  onChange={(x) => set('title', x)}
-                  placeholder="e.g. Heart surgery for father"
-                  status={err(er.title)}
-                  isRequired
-                />
-
-                <RadioList
-                  label="Who is it for?"
-                  value={v.relation}
-                  onChange={setRelation}
-                  isRequired
+              {amt > 0 && !errors.amount && (
+                <span className="row gap4" style={{ font: '600 1.15rem/1 var(--fb)', color: 'var(--emerald-text)', flex: 'none' }}>
+                  Within balance <Check size={13} weight="bold" color="#007a4b" />
+                </span>
+              )}
+            </div>
+          </Field>
+          <Field label="Hardship details" hint={<span className="num">{desc.trim().length}/500 · min 20</span>} error={tried ? errors.desc : null}>
+            <textarea className={`input ${tried && errors.desc ? 'bad' : ''}`} rows={3} value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Emergency coronary bypass scheduled at NIMS Hyderabad. Hospital estimate attached." maxLength={500} />
+          </Field>
+          <span className="field-label">Supporting documents</span>
+          <button type="button" className="dropzone" style={{ minHeight: 88, flexDirection: 'column', justifyContent: 'center', gap: 6, background: 'var(--pearl)', borderStyle: 'solid', borderWidth: 1 }} onClick={() => file.current?.click()}>
+            <IUpload size={20} />
+            <span style={{ font: '600 1.4rem/1.2 var(--fh)', color: 'var(--ink)' }}>{busy ? 'Resizing…' : 'Add photos or hospital bills'}</span>
+            <span style={{ font: '400 1.15rem/1.25 var(--fb)', color: 'var(--gray-text)' }}>Optional now · Auto-resized for fast upload</span>
+          </button>
+          <input ref={file} type="file" accept="image/*,application/pdf" multiple hidden onChange={(e) => (addFiles(e.target.files), (e.target.value = ''))} />
+          <AnimatePresence>
+            {docs.map((d, i) => (
+              <motion.div key={d.name + i} initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="row gap10" style={{ marginTop: 8, padding: '8px 10px', borderRadius: 12, background: 'var(--canvas)' }}>
+                <button
+                  type="button"
+                  className="row gap10 grow"
+                  style={{ minWidth: 0, textAlign: 'left' }}
+                  onClick={() => openModal({ kind: 'photo', src: d.dataUrl, name: d.name })}
                 >
-                  {RELATIONS.map((rel) => (
-                    <RadioListItem key={rel} value={rel} label={rel} />
-                  ))}
-                </RadioList>
-
-                {v.relation === 'Self' ? (
-                  <Text type="supporting" color="secondary">
-                    Beneficiary: {me.name} (Self)
-                  </Text>
-                ) : (
-                  <TextInput
-                    label="Beneficiary name"
-                    htmlName="beneficiary"
-                    value={v.beneficiary}
-                    onChange={(x) => set('beneficiary', x)}
-                    placeholder={`Full name of ${v.relation.toLowerCase()}`}
-                    autoComplete="off"
-                    status={err(er.beneficiary)}
-                    isRequired
-                  />
-                )}
-              </VStack>
-            </Card>
-
-            {/* Amount & Details */}
-            <Card variant="group" padding={4}>
-              <VStack gap={4}>
-                <NumberInput
-                  label="Amount needed (₹)"
-                  htmlName="amount"
-                  size={isPhone ? 'lg' : 'md'}
-                  value={v.amount || undefined}
-                  onChange={(x) => set('amount', x ?? 0)}
-                  min={cfg.caseMin}
-                  max={max}
-                  step={500}
-                  isIntegerOnly
-                  description={`Between ${inr(cfg.caseMin)} and ${inr(max)} (capped by fund balance).`}
-                  status={err(er.amount)}
-                  isRequired
-                />
-                <TextArea
-                  label="Details"
-                  htmlName="description"
-                  rows={4}
-                  value={v.description}
-                  onChange={(x) => set('description', x)}
-                  placeholder="Explain the situation, hospital or institution, and timeline."
-                  description={descLen < 20 ? `${descLen}/500 · at least 20 characters` : `${descLen}/500`}
-                  status={err(er.description)}
-                  isRequired
-                />
-              </VStack>
-            </Card>
-
-            {/* Documents */}
-            <Card variant="group" padding={4}>
-              <FileInput
-                label="Documents"
-                description="Optional — attach up to 6 photos or PDF files"
-                value={files}
-                onChange={(f) => setFiles(asFiles(f))}
-                isMultiple
-                maxFiles={6}
-                accept="image/*,.pdf"
-                mode="dropzone"
-                isOptional
-              />
-            </Card>
-
-            {isPhone ? (
-              <StickyActions
-                primary={
-                  <Button
-                    label="Submit case"
-                    variant="primary"
-                    size="lg"
-                    width="full"
-                    type="submit"
-                    isLoading={busy}
-                  />
-                }
-              />
-            ) : (
-              <HStack gap={3} wrap="wrap">
-                <Button label="Submit case" variant="primary" type="submit" isLoading={busy} />
-                <Button label="Cancel" variant="secondary" onClick={requestCancel} />
-              </HStack>
-            )}
-          </VStack>
-        </form>
-      )}
-
-      {/* C30 Discard confirmation when dirty (fixes F-14) */}
-      <AlertDialog
-        isOpen={confirmDiscard}
-        onOpenChange={setConfirmDiscard}
-        title="Discard this case?"
-        description="Your details won't be saved."
-        actionLabel="Discard"
-        cancelLabel="Keep editing"
-        actionVariant="destructive"
-        onAction={() => {
-          setConfirmDiscard(false);
-          location.hash = '#/cases';
-        }}
-      />
-    </VStack>
+                  <span className="circle" style={{ width: 28, height: 28, background: 'var(--emerald-soft)' }}>
+                    <Check size={14} weight="bold" color="#007a4b" />
+                  </span>
+                  <span className="grow ellipsis" style={{ font: '600 1.25rem/1.2 var(--fb)', color: 'var(--ink)' }}>{d.name}</span>
+                </button>
+                <span className="sub num">{Math.max(1, Math.round(d.size / 1024))} KB</span>
+                <button type="button" className="sub" style={{ color: 'var(--red-text)', fontWeight: 600, minHeight: 36, padding: '0 6px' }} onClick={() => setDocs((x) => x.filter((_, j) => j !== i))}>Remove</button>
+              </motion.div>
+            ))}
+          </AnimatePresence>
+        </fieldset>
+      </div>
+      <div className="cta-bar">
+        <button className="cta" disabled={blocked} onClick={submit}>
+          Submit Case for Approval
+        </button>
+      </div>
+    </>
   );
 }

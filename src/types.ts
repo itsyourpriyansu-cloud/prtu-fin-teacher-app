@@ -1,117 +1,177 @@
-export type Role = 'admin' | 'president' | 'secretary' | 'treasurer' | 'committee' | 'member';
+export type Role = 'Admin' | 'President' | 'Secretary' | 'Treasurer' | 'Committee' | 'Member';
+
+/** Stage 1–8 of the case lifecycle. */
+export type Stage =
+  | 'awaiting_approval' // 1
+  | 'voting' // 2
+  | 'review' // 3
+  | 'evidence' // 4
+  | 'sanction' // 5
+  | 'disbursement' // 6
+  | 'handover' // 7
+  | 'closed'; // 8
+
+export type Outcome = 'rejected' | 'no_evidence' | 'completed';
+export type Category = 'Medical' | 'Accident' | 'Death / Funeral' | 'Education' | 'Marriage' | 'Natural calamity' | 'Other';
+export type VoteChoice = 'yes' | 'no' | 'na';
+export type Month = string; // YYYY-MM
+
+export interface FundSettings {
+  monthlyFee: number;
+  activeMonthsRequired: number;
+  minCaseAmount: number;
+  maxCaseAmount: number;
+  pollDays: number;
+}
 
 export interface Member {
   id: string;
   name: string;
-  phone: string;
+  mobile: string; // 10 digits
   school: string;
   district: string;
   role: Role;
-  joined: string; // YYYY-MM, first month a subscription is due
+  joiningMonth: Month;
 }
 
 export interface LedgerEntry {
   id: string;
-  at: string; // ISO
+  timestamp: number;
   type: 'opening' | 'subscription' | 'disbursement';
-  amount: number; // + credit, - debit
+  amount: number; // + inflow, - outflow
   memberId?: string;
-  month?: string; // subscription month YYYY-MM
+  monthPaid?: Month;
   caseId?: string;
-  ref?: string;
-  note: string;
-  by?: string;
+  mode?: string;
+  reference?: string;
+  note?: string;
+  recordedBy?: string;
 }
-
-export type Vote = 'yes' | 'no' | 'na';
 
 export interface Poll {
   round: number;
-  openedAt: string;
-  endsAt: string;
-  votes: Record<string, Vote>; // memberId -> vote; only tallies are shown in the UI
-  result?: { yes: number; no: number; na: number; passed: boolean; closedAt: string };
+  openedAt: number;
+  closesAt: number;
+  votes: Record<string, VoteChoice>;
+  closedAt?: number;
+  passed?: boolean;
 }
 
-export interface Doc {
+export interface CaseDocument {
   id: string;
   name: string;
-  kind: 'request' | 'evidence' | 'handover';
-  img?: string; // compressed data URL for images
-  at: string;
-  by: string;
+  dataUrl: string;
+  addedAt: number;
+  addedBy: string;
 }
 
-export type CaseStatus =
-  | 'submitted' // Case Master: waiting for President / Secretary to send to poll
-  | 'polling'
-  | 'review' // poll failed: management will look into it
-  | 'evidence' // management asked applicant for supporting evidence
-  | 'sanction' // poll passed: President + Secretary approve disbursement
-  | 'disbursement' // Treasurer to release funds
-  | 'handover' // Team hands over money and captures moments
-  | 'closed';
+export interface HistoryLine {
+  at: number;
+  by: string;
+  text: string;
+}
 
-export type Category = 'medical' | 'accident' | 'death' | 'education' | 'marriage' | 'calamity' | 'other';
+export interface Signature {
+  by: string;
+  at: number;
+}
 
-export interface Case {
+export interface WelfareCase {
   id: string;
-  no: number;
-  memberId: string;
+  caseNumber: number;
+  applicantId: string;
   title: string;
   category: Category;
   beneficiary: string;
   relation: string;
   amount: number;
   description: string;
-  createdAt: string;
-  status: CaseStatus;
-  closedAs?: 'completed' | 'rejected' | 'no_evidence';
+  createdAt: number;
+  status: Stage;
+  closingOutcome?: Outcome;
+  closingReason?: string;
   polls: Poll[];
-  sanction: { president?: string; secretary?: string };
-  payout?: { mode: string; ref: string; at: string; by: string };
-  handover?: { note: string; at: string; by: string };
-  docs: Doc[];
-  history: { at: string; by: string; text: string }[];
+  sanction: { president?: Signature; secretary?: Signature };
+  payout?: { mode: string; reference: string; at: number; by: string; ledgerId: string };
+  handover?: { notes: string; photos: CaseDocument[]; at: number; by: string };
+  documents: CaseDocument[];
+  evidenceRequest?: string;
+  history: HistoryLine[];
 }
 
-export interface FundSettings {
-  fee: number;         // ₹ per month
-  activeAfter: number; // continuous paid months before a member becomes active
-  caseMin: number;     // ₹ minimum case amount
-  caseCap: number;     // ₹ maximum case amount
-  pollDays: number;    // days a poll stays open
+export interface DB {
+  settings: FundSettings;
+  members: Member[];
+  ledger: LedgerEntry[];
+  cases: WelfareCase[];
+  seq: number;
 }
 
-export type NotificationCategory = 'dues' | 'polls' | 'cases';
-
-export interface NotificationItem {
-  id: string;
-  category: NotificationCategory;
-  kind: 'action' | 'update';
-  tone: 'accent' | 'warning' | 'success' | 'error' | 'neutral';
-  title: string;
-  description: string;
-  href: string;
-  at: string; // ISO
+export interface NewDoc {
+  name: string;
+  dataUrl: string;
 }
+
+/** Case actions carry the status the actor saw, for the "case has moved on" check. */
+type CaseRef = { caseId: string; expectedStatus: Stage };
+
+export type Action =
+  | { type: 'pay'; memberId: string; months: Month[]; mode: string; reference?: string }
+  | { type: 'addMember'; name: string; mobile: string; school: string; district: string; role: Role }
+  | { type: 'setRole'; memberId: string; role: Role }
+  | {
+      type: 'createCase';
+      category: Category;
+      title: string;
+      beneficiary: string;
+      relation: string;
+      amount: number;
+      description: string;
+      documents: NewDoc[];
+    }
+  | ({ type: 'approve'; note?: string } & CaseRef)
+  | ({ type: 'reject'; reason: string } & CaseRef)
+  | ({ type: 'vote'; choice: VoteChoice } & CaseRef)
+  | ({ type: 'closePoll' } & CaseRef)
+  | ({ type: 'requestEvidence'; message: string } & CaseRef)
+  | ({ type: 'closeNoEvidence'; reason: string } & CaseRef)
+  | ({ type: 'submitEvidence'; documents: NewDoc[]; note: string } & CaseRef)
+  | ({ type: 'sanction' } & CaseRef)
+  | ({ type: 'disburse'; mode: string; reference: string } & CaseRef)
+  | ({ type: 'handover'; notes: string; photos: NewDoc[] } & CaseRef)
+  | ({ type: 'simulateVotes'; count?: number } & CaseRef)
+  | { type: 'updateSettings'; settings: FundSettings }
+  | { type: 'expirePolls' };
 
 export type ThemeMode = 'light' | 'dark' | 'system';
-
-export type TextScale = 'standard' | 'large' | 'xlarge';
-
-export interface NotificationPrefs {
+export type TextScale = 'standard' | 'large' | 'extra-large';
+export interface NotifPrefs {
   polls: boolean;
   dues: boolean;
   cases: boolean;
   toasts: boolean;
 }
 
-export interface DB {
-  version: 1;
-  seq: number;
-  settings: FundSettings;
-  members: Member[];
-  ledger: LedgerEntry[];
-  cases: Case[];
+export type TaskKind = 'dues' | 'vote' | 'approve' | 'review' | 'evidence' | 'sanction' | 'disburse' | 'handover';
+export interface Task {
+  id: string;
+  kind: TaskKind;
+  caseId?: string;
+  title: string;
+  subtitle: string;
+  cta: string;
+  at: number;
+}
+
+export interface Notification {
+  id: string;
+  group: 'action' | 'update';
+  topic: 'polls' | 'dues' | 'cases';
+  title: string;
+  subtitle: string;
+  at: number;
+  cta?: string;
+  task?: Task;
+  caseId?: string;
+  tone?: 'good' | 'bad' | 'neutral';
 }

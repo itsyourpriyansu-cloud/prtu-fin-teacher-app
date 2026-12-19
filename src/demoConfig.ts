@@ -1,121 +1,60 @@
-import type {Role} from './types';
+import type { FundSettings, Role } from './types';
 
-/** Fixed 6-digit OTP accepted by the client demo phone login flow. */
 export const DEMO_OTP = '123456';
 
-export interface DemoAccountSpec {
-  id: string;
-  phone: string;
+export const DEFAULT_SETTINGS: FundSettings = {
+  monthlyFee: 100,
+  activeMonthsRequired: 12,
+  minCaseAmount: 1000,
+  maxCaseAmount: 100000,
+  pollDays: 3,
+};
+
+export const SETTINGS_BOUNDS = {
+  monthlyFee: [10, 10000],
+  activeMonthsRequired: [1, 36],
+  minCaseAmount: [100, 1000000],
+  maxCaseAmount: [100, 5000000], // lower bound is minCaseAmount at runtime
+  pollDays: [1, 30],
+} as const;
+
+export interface DemoAccount {
+  mobile: string;
   name: string;
   role: Role;
   district: string;
-  school: string;
-  tenure: number;
-  hint: string;
+  label: string;
 }
 
-/**
- * Primary demo accounts with memorable Indian mobile numbers (+91 98480 00001 – 00008)
- * covering every PRTU Welfare governance role plus Active and Non-active teacher states.
- */
-export const DEMO_ACCOUNTS: readonly DemoAccountSpec[] = [
-  {
-    id: 'm1',
-    phone: '9848000001',
-    name: 'Ravi Kumar',
-    role: 'admin',
-    district: 'Hyderabad',
-    school: 'ZPHS Malakpet',
-    tenure: 34,
-    hint: 'Poll results, fund settings, add members & roles',
-  },
-  {
-    id: 'm2',
-    phone: '9848000002',
-    name: 'Srinivas Rao',
-    role: 'president',
-    district: 'Hanamkonda',
-    school: 'Govt HS Kazipet',
-    tenure: 36,
-    hint: 'Approve polls, sanction & close polls',
-  },
-  {
-    id: 'm3',
-    phone: '9848000003',
-    name: 'Lakshmi Devi',
-    role: 'secretary',
-    district: 'Karimnagar',
-    school: 'ZPHS Karimnagar',
-    tenure: 36,
-    hint: 'Approve polls, co-sanction & review cases',
-  },
-  {
-    id: 'm4',
-    phone: '9848000004',
-    name: 'Venkatesh Goud',
-    role: 'treasurer',
-    district: 'Nalgonda',
-    school: 'MPUPS Miryalaguda',
-    tenure: 30,
-    hint: 'Disburse funds & record member dues',
-  },
-  {
-    id: 'm5',
-    phone: '9848000005',
-    name: 'Anitha Reddy',
-    role: 'committee',
-    district: 'Khammam',
-    school: 'ZPHS Wyra',
-    tenure: 28,
-    hint: 'Review failed polls & capture handover photos',
-  },
-  {
-    id: 'm6',
-    phone: '9848000006',
-    name: 'Prakash Naidu',
-    role: 'committee',
-    district: 'Warangal',
-    school: 'TSMS Parkal',
-    tenure: 26,
-    hint: 'Committee review & field handover verification',
-  },
-  {
-    id: 'm7',
-    phone: '9848000007',
-    name: 'Sunitha Sharma',
-    role: 'member',
-    district: 'Siddipet',
-    school: 'MPPS Gajwel',
-    tenure: 20,
-    hint: 'Active teacher — vote on polls & raise welfare cases',
-  },
-  {
-    id: 'm8',
-    phone: '9848000008',
-    name: 'Arjun Varma',
-    role: 'member',
-    district: 'Suryapet',
-    school: 'ZPHS Kodad',
-    tenure: 5,
-    hint: 'Non-active teacher (5 mo) — preview eligibility guardrails',
-  },
-] as const;
+export const DEMO_ACCOUNTS: DemoAccount[] = [
+  { mobile: '9848000001', name: 'Ravi Kumar', role: 'Admin', district: 'Hyderabad', label: 'Admin' },
+  { mobile: '9848000002', name: 'Srinivas Rao', role: 'President', district: 'Hanamkonda', label: 'President' },
+  { mobile: '9848000003', name: 'Lakshmi Devi', role: 'Secretary', district: 'Karimnagar', label: 'Secretary' },
+  { mobile: '9848000004', name: 'Venkatesh Goud', role: 'Treasurer', district: 'Nalgonda', label: 'Treasurer' },
+  { mobile: '9848000005', name: 'Anitha Reddy', role: 'Committee', district: 'Khammam', label: 'Committee' },
+  { mobile: '9848000006', name: 'Prakash Naidu', role: 'Committee', district: 'Warangal', label: 'Committee' },
+  { mobile: '9848000007', name: 'Sunitha Sharma', role: 'Member', district: 'Siddipet', label: 'Active Member' },
+  { mobile: '9848000008', name: 'Arjun Varma', role: 'Member', district: 'Suryapet', label: 'Inactive Member · 5 mo' },
+];
 
-export const DEMO_PHONE_BY_ID: Record<string, string> = Object.fromEntries(
-  DEMO_ACCOUNTS.map((a) => [a.id, a.phone]),
-);
+export const TELANGANA_DISTRICTS = [
+  'Adilabad', 'Bhadradri Kothagudem', 'Hanamkonda', 'Hyderabad', 'Jagtial', 'Jangaon', 'Jayashankar Bhupalpally',
+  'Jogulamba Gadwal', 'Kamareddy', 'Karimnagar', 'Khammam', 'Kumuram Bheem Asifabad', 'Mahabubabad', 'Mahabubnagar',
+  'Mancherial', 'Medak', 'Medchal–Malkajgiri', 'Mulugu', 'Nagarkurnool', 'Nalgonda', 'Narayanpet', 'Nirmal',
+  'Nizamabad', 'Peddapalli', 'Rajanna Sircilla', 'Rangareddy', 'Sangareddy', 'Siddipet', 'Suryapet', 'Vikarabad',
+  'Wanaparthy', 'Warangal', 'Yadadri Bhuvanagiri',
+];
 
-/** Strips spaces/dashes and optional +91 prefix to return up to 10 local mobile digits. */
-export function normalizePhone(raw: string): string {
-  const digits = raw.replace(/\D/g, '');
-  if (digits.length === 12 && digits.startsWith('91')) return digits.slice(2);
-  if (digits.length === 11 && digits.startsWith('0')) return digits.slice(1);
-  return digits.slice(0, 10);
+/** Accepts +91 98480 00007, 098480-00007, 9848000007 … returns 10 digits or null. */
+export function normalizeMobile(input: string): string | null {
+  let d = input.replace(/\D/g, '');
+  if (d.length === 12 && d.startsWith('91')) d = d.slice(2);
+  else if (d.length === 11 && d.startsWith('0')) d = d.slice(1);
+  return /^[6-9]\d{9}$/.test(d) ? d : null;
 }
 
-/** Formats a 10-digit Indian mobile number as "+91 98480 00001". */
-export function formatPhone(phone: string): string {
-  const d = normalizePhone(phone);
-  if (d.length !== 10) return phone;
-  return `+91 ${d.slice(0, 5)} ${d.slice(5)}`;
-}
+export const formatMobile = (m: string) => `+91 ${m.slice(0, 5)} ${m.slice(5)}`;
+
+const inr = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
+export const rupees = (n: number) => `${n < 0 ? '-' : ''}₹${inr.format(Math.abs(Math.round(n)))}`;
+export const signedRupees = (n: number) => `${n >= 0 ? '+' : '-'}₹${inr.format(Math.abs(Math.round(n)))}`;

@@ -1,456 +1,225 @@
-import { addMonths, DEFAULT_SETTINGS, monthKey, monthLabel, FEE, POLL_DAYS, statusIndex, tally, passes, inr } from './domain';
-import { DEMO_ACCOUNTS } from './demoConfig';
-import type { Case, DB, Doc, LedgerEntry, Member, Poll, Role, Vote } from './types';
+import { DEFAULT_SETTINGS } from './demoConfig';
+import { addMonths, hash, isActive, monthOf, monthStart, reduce } from './domain';
+import type { Action, Category, DB, LedgerEntry, Member, Role } from './types';
 
-// Realistic 60-member PRTU Welfare dataset spanning all 8 case stages, all 7 categories,
-// multi-round polls, all 3 closed outcomes, and attached photo/PDF documentation.
-export function seed(now = new Date()): DB {
-  let s = 42;
-  const rnd = () => ((s = (s * 1103515245 + 12345) % 2 ** 31) / 2 ** 31); // deterministic data
-  const pick = <T,>(a: T[]) => a[Math.floor(rnd() * a.length)];
-  const nowKey = monthKey(now);
-  const ago = (days: number) => new Date(+now - days * 864e5).toISOString();
+const DAY = 86_400_000;
+const HOUR = 3_600_000;
+const OPENING = 1_250_000;
+/** Subscription count that lands the demo corpus on ₹11,74,700 (12,50,000 + subs − 2,50,000 paid out). */
+const TARGET_SUBS = 1747;
 
-  const first = [
-    'Kiran', 'Madhavi', 'Suresh', 'Padma', 'Ramesh', 'Swapna', 'Naresh', 'Kavitha', 'Mahesh', 'Rajini',
-    'Satish', 'Jyothi', 'Anil', 'Vani', 'Raju', 'Sridevi', 'Gopal', 'Hemalatha', 'Narsimha', 'Bhavani',
-    'Chandra', 'Uma', 'Yadagiri', 'Sravani', 'Mallesh', 'Rekha', 'Prasad', 'Lalitha', 'Srinath', 'Sandhya',
-  ];
-  const last = ['Kumar', 'Rao', 'Devi', 'Goud', 'Reddy', 'Sharma', 'Naidu', 'Chary', 'Yadav', 'Varma', 'Raju', 'Murthy'];
-  const districts = [
-    'Hyderabad', 'Hanamkonda', 'Warangal', 'Karimnagar', 'Nizamabad', 'Khammam',
-    'Nalgonda', 'Siddipet', 'Suryapet', 'Medak', 'Mahabubnagar', 'Adilabad', 'Rangareddy',
-  ];
-  const school = (d: string) => `${pick(['ZPHS', 'MPPS', 'MPUPS', 'Govt HS', 'TSMS'])} ${d}`;
+export const DOCS = {
+  handover: '/images/docs/handover-proof.jpg',
+  hospital: '/images/docs/hospital-estimate.svg',
+  education: '/images/docs/education-fee-receipt.svg',
+  accident: '/images/docs/accident-discharge.svg',
+};
 
-  const members: Member[] = [];
-  const add = (
-    name: string,
-    role: Role,
-    tenure: number,
-    fixedDistrict?: string,
-    fixedSchool?: string,
-    fixedPhone?: string,
-  ) => {
-    const district = fixedDistrict ?? pick(districts);
-    members.push({
-      id: `m${members.length + 1}`,
-      name,
-      role,
-      phone: fixedPhone ?? `9${String(800000000 + members.length * 7919).padStart(9, '0')}`,
-      school: fixedSchool ?? school(district),
-      district,
-      joined: addMonths(nowKey, -tenure),
-    });
-  };
+interface Spec {
+  name: string;
+  district: string;
+  school: string;
+  role?: Role;
+  back: number; // months since joining
+}
 
-  // Primary portal accounts (m1..m8) with memorable demo phone numbers (+91 98480 00001 – 00008)
-  for (const acc of DEMO_ACCOUNTS) {
-    add(acc.name, acc.role, acc.tenure, acc.district, acc.school, acc.phone);
+const DEMO: Spec[] = [
+  { name: 'Ravi Kumar', district: 'Hyderabad', school: 'ZPHS Amberpet', role: 'Admin', back: 35 },
+  { name: 'Srinivas Rao', district: 'Hanamkonda', school: 'ZPHS Kazipet', role: 'President', back: 35 },
+  { name: 'Lakshmi Devi', district: 'Karimnagar', school: 'ZPHS Jammikunta', role: 'Secretary', back: 33 },
+  { name: 'Venkatesh Goud', district: 'Nalgonda', school: 'ZPHS Miryalaguda', role: 'Treasurer', back: 31 },
+  { name: 'Anitha Reddy', district: 'Khammam', school: 'ZPHS Sathupalli', role: 'Committee', back: 28 },
+  { name: 'Prakash Naidu', district: 'Warangal', school: 'ZPHS Hanamkonda', role: 'Committee', back: 30 },
+  { name: 'Sunitha Sharma', district: 'Siddipet', school: 'ZPHS Gajwel', back: 24 },
+  { name: 'Arjun Varma', district: 'Suryapet', school: 'MPPS Kodad', back: 5 },
+];
+
+// Featured case applicants first (always long-standing active members).
+const FEATURED: Spec[] = [
+  { name: 'M. Kavitha', district: 'Siddipet', school: 'ZPHS Gajwel', back: 34 },
+  { name: 'K. Padma', district: 'Siddipet', school: 'MPPS Siddipet', back: 34 },
+  { name: 'K. Ramesh', district: 'Nalgonda', school: 'ZPHS Devarakonda', back: 34 },
+  { name: 'Ramesh Babu', district: 'Khammam', school: 'ZPHS Madhira', back: 34 },
+  { name: 'B. Suresh', district: 'Medak', school: 'ZPHS Narsapur', back: 34 },
+  { name: 'B. Venkataiah', district: 'Mahabubnagar', school: 'ZPHS Jadcherla', back: 35 },
+  { name: 'B. Srinivas', district: 'Khammam', school: 'ZPHS Wyra', back: 35 },
+  { name: 'P. Naveen', district: 'Nizamabad', school: 'ZPHS Armoor', back: 35 },
+  { name: 'G. Swapna', district: 'Jagtial', school: 'ZPHS Korutla', back: 35 },
+  { name: 'T. Mallesh', district: 'Mancherial', school: 'ZPHS Bellampalli', back: 34 },
+  { name: 'D. Sujatha', district: 'Rangareddy', school: 'ZPHS Shadnagar', back: 34 },
+];
+
+const FIRST = ['Ch. Raju', 'V. Madhavi', 'S. Anjaiah', 'N. Rekha', 'A. Narsimha', 'R. Jyothi', 'M. Yadagiri', 'K. Saritha', 'J. Raghavendra', 'P. Latha', 'E. Bhaskar', 'L. Usha', 'G. Mahesh', 'B. Shobha', 'Y. Krishna', 'T. Radha', 'D. Satyanarayana', 'S. Meena', 'K. Venu', 'M. Sravani', 'A. Ramulu', 'N. Divya', 'P. Shankar', 'R. Kalyani', 'V. Ravinder', 'Ch. Bhavani', 'K. Sailaja', 'B. Narender', 'G. Revathi', 'S. Kiran', 'J. Geetha', 'M. Prasad', 'T. Vanitha', 'A. Srikanth', 'L. Swathi', 'K. Ashok', 'P. Sneha', 'R. Hanumanth', 'D. Padmaja', 'N. Ramesh', 'E. Priya'];
+const DISTRICTS = ['Adilabad', 'Bhadradri Kothagudem', 'Jangaon', 'Jayashankar Bhupalpally', 'Jogulamba Gadwal', 'Kamareddy', 'Kumuram Bheem Asifabad', 'Mahabubabad', 'Medchal–Malkajgiri', 'Mulugu', 'Nagarkurnool', 'Narayanpet', 'Nirmal', 'Peddapalli', 'Rajanna Sircilla', 'Sangareddy', 'Vikarabad', 'Wanaparthy', 'Yadadri Bhuvanagiri', 'Medak', 'Nizamabad'];
+const TOWNS = ['Kodangal', 'Bodhan', 'Huzurabad', 'Bhongir', 'Narayankhed', 'Zaheerabad', 'Kollapur', 'Achampet', 'Tandur', 'Mulug', 'Utnoor', 'Bhainsa', 'Manthani', 'Sircilla', 'Alair'];
+
+/** Deterministic 60-teacher demo fund anchored to `now`. */
+export function seed(now: number = Date.now()): DB {
+  const cur = monthOf(now);
+  const specs: Spec[] = [...DEMO, ...FEATURED];
+  for (let i = 0; specs.length < 60; i++) {
+    const h = hash(FIRST[i]);
+    specs.push({ name: FIRST[i], district: DISTRICTS[h % DISTRICTS.length], school: `ZPHS ${TOWNS[h % TOWNS.length]}`, back: 13 + (h % 23) });
   }
-
-  while (members.length < 60) {
-    add(
-      `${pick(first)} ${pick(last)}`,
-      'member',
-      members.length <= 22 ? 14 + Math.floor(rnd() * 20) : 2 + Math.floor(rnd() * 34),
-    );
-  }
-
-  const payModes = ['UPI', 'UPI', 'UPI', 'IMPS', 'Bank transfer'];
-  const ledger: LedgerEntry[] = [
-    {
-      id: 'l0',
-      at: ago(1100),
-      type: 'opening',
-      amount: 1_250_000,
-      ref: 'PRTU-CORPUS-2023',
-      note: 'Opening corpus carried forward (audited district collections)',
-    },
-  ];
-  for (const m of members) {
-    const i = +m.id.slice(1);
-    const gap = i > 22 && rnd() < 0.15 ? addMonths(nowKey, -(2 + Math.floor(rnd() * 6))) : '';
-    const lapsed = i > 22 && rnd() < 0.1;
-    for (let k = m.joined; k <= nowKey; k = addMonths(k, 1)) {
-      if (k === gap || (lapsed && k >= addMonths(nowKey, -2))) continue;
-      if (k === nowKey && i > 8 && rnd() < 0.35) continue; // current month grace unpaid
-      const [y, mo] = k.split('-').map(Number);
-      const mode = pick(payModes);
-      const seqNo = String(100000 + Math.floor(rnd() * 899999));
-      ledger.push({
-        id: `p${m.id}-${k}`,
-        at: new Date(y, mo - 1, 3 + Math.floor(rnd() * 8), 10, Math.floor(rnd() * 55)).toISOString(),
-        type: 'subscription',
-        amount: FEE,
-        memberId: m.id,
-        month: k,
-        ref: k >= addMonths(nowKey, -3) ? `PRTU-${mode === 'Bank transfer' ? 'NEFT' : mode}-${seqNo}` : undefined,
-        note: `Subscription · ${monthLabel(k)} · ${mode}`,
-        by: m.id,
-      });
-    }
-  }
-
-  const db: DB = { version: 1, seq: 120, settings: { ...DEFAULT_SETTINGS }, members, ledger, cases: [] };
-  const active = [...statusIndex(db, nowKey)].filter(([, st]) => st.active).map(([id]) => id);
-
-  const poll = (round: number, openedDays: number, yesRate: number, closed: boolean, applicant: string): Poll => {
-    const votes: Record<string, Vote> = {};
-    for (const id of active) {
-      if (id === applicant || +id.slice(1) <= 8 || rnd() > 0.78) continue; // leave primary accounts free to vote
-      const r = rnd();
-      votes[id] = r < yesRate ? 'yes' : r < 0.92 ? 'no' : 'na';
-    }
-    const p: Poll = { round, openedAt: ago(openedDays), endsAt: ago(openedDays - POLL_DAYS), votes };
-    if (closed) {
-      const t = tally(p);
-      p.result = { ...t, passed: passes(t), closedAt: p.endsAt };
-    }
-    return p;
-  };
-
-  const h = (days: number, by: string, text: string) => ({ at: ago(days), by, text });
-  const pollLog = (p: Poll) =>
-    h(
-      Math.max(0.1, (Date.parse(p.openedAt) - +now) / -864e5 - POLL_DAYS),
-      'system',
-      `Poll round ${p.round} closed: ${p.result!.yes} yes · ${p.result!.no} no · ${p.result!.na} N/A — ${p.result!.passed ? 'passed' : 'not passed, sent to management'}`,
-    );
-
-  const defaultDocName: Record<Case['category'], string> = {
-    medical: 'hospital-estimate.pdf',
-    accident: 'accident-treatment-report.pdf',
-    death: 'death-certificate.pdf',
-    education: 'college-fee-demand.pdf',
-    marriage: 'wedding-invitation-estimate.pdf',
-    calamity: 'flood-damage-assessment.pdf',
-    other: 'welfare-request-letter.pdf',
-  };
-
-  const kase = (
-    no: number,
-    memberId: string,
-    created: number,
-    v: Partial<Case> & Pick<Case, 'title' | 'category' | 'beneficiary' | 'relation' | 'amount' | 'description' | 'status'>,
-    extraDocs: Doc[] = [],
-  ): Case => ({
-    id: `c${no}`,
-    no,
-    memberId,
-    createdAt: ago(created),
-    polls: [],
-    sanction: {},
-    docs: [
-      { id: `d${no}`, name: defaultDocName[v.category], kind: 'request', at: ago(created), by: memberId },
-      ...extraDocs,
-    ],
-    history: [],
-    ...v,
+  // Generated members 49–54 are recent joiners, 55–59 have a missed month: 11 inactive + Arjun = 12.
+  const recent = (i: number) => i >= 49 && i <= 54;
+  const gap = (i: number) => i >= 55;
+  specs.forEach((s, i) => {
+    if (recent(i)) s.back = 2 + (hash(s.name) % 9);
+    if (gap(i)) s.back = 20 + (hash(s.name) % 11);
   });
+  const paysCurrent = (i: number) => (i >= 0 && i <= 5) || (i >= 8 && i < 44); // 6 officials + 36 teachers = 42 this month
+  const missedBack = (i: number) => (gap(i) ? 2 + (hash(specs[i].name) % 3) : -1);
+  const countFor = (i: number) => specs[i].back + (paysCurrent(i) ? 1 : 0) - (missedBack(i) > 0 ? 1 : 0);
 
-  const c1p = poll(1, 70, 0.84, true, 'm9');
-  const c2p = poll(1, 50, 0.30, true, 'm10');
-  const c3p = poll(1, 30, 0.80, true, 'm11');
-  const c4p = poll(1, 22, 0.78, true, 'm12');
-  const c5p = poll(1, 14, 0.86, true, 'm13');
-  const c6p = poll(1, 18, 0.36, true, 'm7');
-  const c7p = poll(1, 1, 0.74, false, 'm14');
-  const c8p = poll(1, 10, 0.34, true, 'm15');
-  const c10p1 = poll(1, 12, 0.22, true, 'm18');
-  const c10p2 = poll(2, 0.8, 0.79, false, 'm18');
-  const c11p = poll(1, 44, 0.88, true, 'm19');
-
-  db.cases = [
-    kase(
-      1012,
-      'm20',
-      6,
-      {
-        title: 'Home interior painting & tiles',
-        category: 'other',
-        beneficiary: 'Self',
-        relation: 'Self',
-        amount: 30_000,
-        status: 'closed',
-        closedAs: 'rejected',
-        description: 'Requesting financial support for painting and flooring upgrades at our family home before the festival.',
-      },
-    ),
-    kase(
-      1011,
-      'm19',
-      46,
-      {
-        title: 'Post-surgery recovery & school support',
-        category: 'medical',
-        beneficiary: 'Sujatha',
-        relation: 'Spouse',
-        amount: 55_000,
-        status: 'closed',
-        closedAs: 'completed',
-        polls: [c11p],
-        sanction: { president: 'm2', secretary: 'm3' },
-        payout: { mode: 'UPI', ref: 'UPI-HDFC-884120', at: ago(38), by: 'm4' },
-        handover: { note: 'Handed over at ZPHS campus in the presence of district PRTU representatives.', at: ago(36), by: 'm6' },
-        description: 'Spinal physiotherapy and post-operative rehabilitation following disc surgery at Yashoda Hospital, Secunderabad.',
-      },
-      [
-        { id: 'd1011-2', name: 'yashoda-discharge-bill.pdf', kind: 'request', at: ago(46), by: 'm19' },
-        { id: 'd1011-h', name: 'campus-handover-warangal.jpg', kind: 'handover', img: '/images/handover-cheque-2.jpg', at: ago(36), by: 'm6' },
-      ],
-    ),
-    kase(
-      1010,
-      'm18',
-      14,
-      {
-        title: 'Motorized wheelchair & home ramp',
-        category: 'other',
-        beneficiary: 'Pranav',
-        relation: 'Son',
-        amount: 42_000,
-        status: 'polling',
-        polls: [c10p1, c10p2],
-        description: 'My son requires a lightweight motorized wheelchair and entryway ramp after prolonged orthopaedic recovery so he can return to college.',
-      },
-      [
-        { id: 'd1010-e', name: 'orthopaedic-certificate-nims.pdf', kind: 'evidence', at: ago(1), by: 'm18' },
-      ],
-    ),
-    kase(
-      1009,
-      'm16',
-      1,
-      {
-        title: "Daughter's wedding support",
-        category: 'marriage',
-        beneficiary: 'Sravya',
-        relation: 'Daughter',
-        amount: 50_000,
-        status: 'submitted',
-        description: 'Requesting PRTU welfare support toward my daughter Sravya’s wedding scheduled next month in Warangal.',
-      },
-      [
-        { id: 'd1009-2', name: 'function-hall-booking.pdf', kind: 'request', at: ago(1), by: 'm16' },
-      ],
-    ),
-    kase(
-      1008,
-      'm15',
-      11,
-      {
-        title: 'Child emergency appendix surgery',
-        category: 'medical',
-        beneficiary: 'Charan',
-        relation: 'Son',
-        amount: 45_000,
-        status: 'review',
-        polls: [c8p],
-        description: 'Emergency laparoscopic appendectomy for my 11-year-old son at Kamineni Hospital, Nalgonda.',
-      },
-    ),
-    kase(
-      1007,
-      'm14',
-      2,
-      {
-        title: 'Funeral & family bereavement relief',
-        category: 'death',
-        beneficiary: 'Late Ramaiah',
-        relation: 'Spouse',
-        amount: 75_000,
-        status: 'polling',
-        polls: [c7p],
-        description: 'My husband passed away unexpectedly after a cardiac arrest. Requesting urgent welfare support for last rites and immediate family expenses.',
-      },
-      [
-        { id: 'd1007-2', name: 'mandal-verification-letter.pdf', kind: 'request', at: ago(2), by: 'm14' },
-      ],
-    ),
-    kase(
-      1006,
-      'm7',
-      19,
-      {
-        title: 'Kidney stone laser surgery',
-        category: 'medical',
-        beneficiary: 'Sunitha Sharma',
-        relation: 'Self',
-        amount: 35_000,
-        status: 'evidence',
-        polls: [c6p],
-        description: 'Laser lithotripsy surgery advised by the urologist at Siddipet; employee health card covers only partial room and procedure charges.',
-      },
-    ),
-    kase(
-      1005,
-      'm13',
-      15,
-      {
-        title: "Mother's cancer chemotherapy",
-        category: 'medical',
-        beneficiary: 'Kamala',
-        relation: 'Mother',
-        amount: 100_000,
-        status: 'sanction',
-        polls: [c5p],
-        sanction: { president: 'm2' },
-        description: 'Six chemotherapy cycles and supportive oncology medication at MNJ Cancer Hospital, Hyderabad; first three cycles are complete.',
-      },
-      [
-        { id: 'd1005-2', name: 'mnj-oncology-schedule.pdf', kind: 'request', at: ago(15), by: 'm13' },
-      ],
-    ),
-    kase(
-      1004,
-      'm12',
-      23,
-      {
-        title: "Son's B.Tech tuition fees",
-        category: 'education',
-        beneficiary: 'Rahul',
-        relation: 'Son',
-        amount: 50_000,
-        status: 'disbursement',
-        polls: [c4p],
-        sanction: { president: 'm2', secretary: 'm3' },
-        description: 'Second-year Computer Science B.Tech tuition fee at JNTU Hyderabad due before semester exams; reimbursement scholarship is pending.',
-      },
-      [
-        { id: 'd1004-2', name: 'jntuh-bonafide-letter.pdf', kind: 'request', at: ago(23), by: 'm12' },
-      ],
-    ),
-    kase(
-      1003,
-      'm11',
-      31,
-      {
-        title: 'House roof damaged in monsoon floods',
-        category: 'calamity',
-        beneficiary: 'Self',
-        relation: 'Self',
-        amount: 60_000,
-        status: 'handover',
-        polls: [c3p],
-        sanction: { president: 'm2', secretary: 'm3' },
-        payout: { mode: 'Bank transfer', ref: 'NEFT-SBIN-48213', at: ago(20), by: 'm4' },
-        description: 'Heavy monsoon downpour collapsed part of our terracotta roof and damaged classroom books at home in Khammam; repairs are underway.',
-      },
-      [
-        { id: 'd1003-img', name: 'khammam-roof-damage.jpg', kind: 'request', img: '/images/evidence-flood-roof.jpg', at: ago(31), by: 'm11' },
-      ],
-    ),
-    kase(
-      1002,
-      'm10',
-      51,
-      {
-        title: 'Two-wheeler accident — leg fracture',
-        category: 'accident',
-        beneficiary: 'Self',
-        relation: 'Self',
-        amount: 40_000,
-        status: 'closed',
-        closedAs: 'no_evidence',
-        polls: [c2p],
-        description: 'Tibia fracture after a road accident while commuting to ZPHS school.',
-      },
-    ),
-    kase(
-      1001,
-      'm9',
-      71,
-      {
-        title: 'Bypass heart surgery for father',
-        category: 'medical',
-        beneficiary: 'Narayana',
-        relation: 'Father',
-        amount: 80_000,
-        status: 'closed',
-        closedAs: 'completed',
-        polls: [c1p],
-        sanction: { president: 'm2', secretary: 'm3' },
-        payout: { mode: 'Bank transfer', ref: 'NEFT-SBIN-40977', at: ago(58), by: 'm4' },
-        handover: { note: 'Handed over at home with the district PRTU committee after discharge from NIMS.', at: ago(56), by: 'm5' },
-        description: 'Coronary bypass surgery at NIMS Hospital, Hyderabad for my father.',
-      },
-      [
-        { id: 'd1001-2', name: 'nims-discharge-summary.pdf', kind: 'request', at: ago(71), by: 'm9' },
-        { id: 'd1001-h', name: 'district-handover-nims.jpg', kind: 'handover', img: '/images/handover-moment.jpg', at: ago(56), by: 'm5' },
-      ],
-    ),
-  ];
-
-  // Build authentic chronological audit history for every case
-  for (const c of db.cases) {
-    const created = (+now - Date.parse(c.createdAt)) / 864e5;
-    c.history = [h(created, c.memberId, 'Case raised')];
-
-    if (c.status === 'submitted') continue;
-
-    if (c.closedAs === 'rejected') {
-      c.history.push(
-        h(
-          created - 1,
-          'm2',
-          'Rejected: Home renovation is outside PRTU welfare fund guidelines (reserved for medical, bereavement, education, marriage, or calamity relief).',
-        ),
-      );
-      continue;
-    }
-
-    const p0 = c.polls[0];
-    c.history.push(
-      h(created - 1, 'm2', 'Approved for poll by President'),
-      h(created - 1, 'm2', `Poll round 1 opened for ${POLL_DAYS} days`),
-    );
-
-    if (p0.result) c.history.push(pollLog(p0));
-
-    // Multi-round re-poll case (#1010)
-    if (c.polls.length > 1) {
-      const p1 = c.polls[1];
-      c.history.push(
-        h(7, 'm5', 'Supporting evidence requested: Please attach orthopaedic prescription and supplier quotation.'),
-        h(1, c.memberId, 'Supporting evidence added (1 file): Attached NIMS orthopaedic certificate and mobility aid quote.'),
-        h(0.8, c.memberId, `Poll round ${p1.round} opened for ${POLL_DAYS} days`),
-      );
-      if (p1.result) c.history.push(pollLog(p1));
-    }
-
-    const after = (Date.parse(p0.endsAt) - +now) / -864e5;
-    if (c.status === 'evidence') {
-      c.history.push(h(after - 1, 'm3', 'Supporting evidence requested: Please upload the urologist estimate and scan summary.'));
-    }
-    if (c.closedAs === 'no_evidence') {
-      c.history.push(h(after - 2, 'm2', 'Closed — no evidence: Applicant did not upload hospital records within the review window.'));
-    }
-    if (c.sanction.president) c.history.push(h(after - 1, 'm2', 'Disbursement approved by President'));
-    if (c.sanction.secretary) c.history.push(h(after - 1, 'm3', 'Disbursement approved by Secretary'));
-    if (c.payout) {
-      c.history.push(
-        h((+now - Date.parse(c.payout.at)) / 864e5, 'm4', `${inr(c.amount)} disbursed via ${c.payout.mode} (ref ${c.payout.ref})`),
-      );
-      db.ledger.push({
-        id: `x${c.no}`,
-        at: c.payout.at,
-        type: 'disbursement',
-        amount: -c.amount,
-        memberId: c.memberId,
-        caseId: c.id,
-        ref: c.payout.ref,
-        note: `Case #${c.no} · ${c.title}`,
-        by: 'm4',
-      });
-    }
-    if (c.handover) {
-      c.history.push(
-        h((+now - Date.parse(c.handover.at)) / 864e5, c.handover.by, 'Money handed over and moments captured (1 file)'),
-      );
-    }
+  // Tune joining months of regular active teachers until the corpus lands on the demo figure.
+  const tunable = specs.map((_, i) => i).filter((i) => i >= 19 && i < 49);
+  let total = specs.reduce((s, _, i) => s + countFor(i), 0);
+  for (let k = 0; total !== TARGET_SUBS && k < 5000; k++) {
+    const i = tunable[k % tunable.length];
+    if (total < TARGET_SUBS && specs[i].back < 35) (specs[i].back++, total++);
+    else if (total > TARGET_SUBS && specs[i].back > 13) (specs[i].back--, total--);
   }
 
-  db.ledger.sort((a, b) => a.at.localeCompare(b.at));
+  const members: Member[] = specs.map((s, i) => ({
+    id: `M${String(i + 1).padStart(3, '0')}`,
+    name: s.name,
+    mobile: i < 8 ? `984800000${i + 1}` : `9${String(700000000 + hash(s.name) % 299999999).padStart(9, '0')}`,
+    school: s.school,
+    district: s.district,
+    role: s.role ?? 'Member',
+    joiningMonth: addMonths(cur, -s.back),
+  }));
+
+  const ledger: LedgerEntry[] = [
+    { id: 'LED-0001', timestamp: monthStart(addMonths(cur, -36)) + 10 * HOUR, type: 'opening', amount: OPENING, mode: 'Bank Transfer', reference: 'PRTU-CORPUS-OPEN', note: 'PRTU District Fund · Verified', recordedBy: 'M001' },
+  ];
+  const selfModes = ['UPI (GPay / PhonePe)', 'NetBanking / IMPS', 'Bank Transfer'];
+  const subs: LedgerEntry[] = [];
+  members.forEach((m, i) => {
+    const last = paysCurrent(i) ? cur : addMonths(cur, -1);
+    for (let mo = m.joiningMonth; mo <= last; mo = addMonths(mo, 1)) {
+      if (missedBack(i) > 0 && mo === addMonths(cur, -missedBack(i))) continue;
+      const h = hash(`${m.id}:${mo}`);
+      const start = monthStart(mo);
+      const end = Math.min(monthStart(addMonths(mo, 1)), now - HOUR);
+      const official = h % 7 === 0;
+      subs.push({
+        id: '',
+        timestamp: Math.floor(start + ((h % 997) / 997) * Math.max(end - start, HOUR)),
+        type: 'subscription',
+        amount: DEFAULT_SETTINGS.monthlyFee,
+        memberId: m.id,
+        monthPaid: mo,
+        mode: official ? 'Cash · Receipt' : selfModes[h % 3],
+        reference: official ? `RCPT-${m.district.slice(0, 4).toUpperCase()}-${String(h % 9000 + 1000)}` : `UTR${String(h).slice(0, 10)}`,
+        recordedBy: official ? 'M004' : m.id,
+      });
+    }
+  });
+  subs.sort((a, b) => a.timestamp - b.timestamp).forEach((e, i) => (e.id = `LED-${String(i + 2).padStart(4, '0')}`));
+
+  let db: DB = { settings: { ...DEFAULT_SETTINGS }, members, ledger: [...ledger, ...subs], cases: [], seq: subs.length + 1 };
+
+  /* ── Case lifecycle replayed through the real reducer ── */
+  const ago = (ms: number) => now - ms;
+  const act = (actor: string, a: Action, at: number) => (db = reduce(db, actor, a, at));
+  const caseId = (n: number) => `C${n}`;
+  const status = (n: number) => db.cases.find((c) => c.id === caseId(n))!.status;
+  const byName = (name: string) => members.find((m) => m.name === name)!.id;
+
+  const raise = (name: string, at: number, c: { category: Category; title: string; beneficiary: string; relation: string; amount: number; description: string; docs?: [string, string][] }) =>
+    act(byName(name), { type: 'createCase', ...c, documents: (c.docs ?? []).map(([n, u]) => ({ name: n, dataUrl: u })) }, at);
+  const approve = (n: number, at: number, by = 'M002', note?: string) => act(by, { type: 'approve', caseId: caseId(n), expectedStatus: 'awaiting_approval', note }, at);
+  const votes = (n: number, yes: number, no: number, na: number, at: number, exclude: string[] = []) => {
+    const applicant = db.cases.find((c) => c.id === caseId(n))!.applicantId;
+    const pool = members.filter((m) => m.id !== applicant && !exclude.includes(m.id) && isActive(db, m.id, at));
+    const plan = [...Array(yes).fill('yes'), ...Array(no).fill('no'), ...Array(na).fill('na')] as ('yes' | 'no' | 'na')[];
+    plan.slice(0, pool.length).forEach((choice, i) => act(pool[i].id, { type: 'vote', caseId: caseId(n), expectedStatus: 'voting', choice }, at + i * 60_000));
+  };
+  const close = (n: number, at: number, by = 'M003') => act(by, { type: 'closePoll', caseId: caseId(n), expectedStatus: 'voting' }, at);
+  const sanction = (n: number, at: number) => {
+    act('M002', { type: 'sanction', caseId: caseId(n), expectedStatus: 'sanction' }, at);
+    act('M003', { type: 'sanction', caseId: caseId(n), expectedStatus: 'sanction' }, at + 2 * HOUR);
+  };
+  const disburse = (n: number, at: number, mode: string, ref: string) => act('M004', { type: 'disburse', caseId: caseId(n), expectedStatus: 'disbursement', mode, reference: ref }, at);
+  const handover = (n: number, at: number, by: string, notes: string) =>
+    act(by, { type: 'handover', caseId: caseId(n), expectedStatus: 'handover', notes, photos: [{ name: 'Handover_Proof.jpg', dataUrl: DOCS.handover }] }, at);
+  const complete = (n: number, t: number, ref: string, notes: string, committee = 'M005') => {
+    approve(n, t + 2 * HOUR);
+    votes(n, 32, 5, 3, t + 4 * HOUR);
+    close(n, t + 2 * DAY);
+    sanction(n, t + 3 * DAY);
+    disburse(n, t + 4 * DAY, 'Bank Transfer', ref);
+    handover(n, t + 6 * DAY, committee, notes);
+  };
+
+  let t = ago(320 * DAY);
+  raise('P. Naveen', t, { category: 'Medical', title: 'Knee Surgery Support', beneficiary: 'P. Naveen', relation: 'Self', amount: 40000, description: 'Knee replacement surgery at Gandhi Hospital after a fall at school.', docs: [['Hospital_Estimate.svg', DOCS.hospital]] });
+  complete(1001, t, 'NEFT5523104471', 'Cheque handed over at Nizamabad DEO office with committee present.');
+
+  t = ago(260 * DAY);
+  raise('G. Swapna', t, { category: 'Death / Funeral', title: 'Funeral Support', beneficiary: 'G. Ramaiah', relation: 'Father', amount: 50000, description: 'Sudden passing of father; support for funeral and family expenses.' });
+  complete(1002, t, 'NEFT6119023385', 'Amount delivered to the family at Korutla in presence of district members.', 'M006');
+
+  t = ago(200 * DAY);
+  raise('B. Venkataiah', t, { category: 'Other', title: 'Family Support', beneficiary: 'B. Lakshmamma', relation: 'Mother', amount: 60000, description: 'Long-term care support for mother after a paralytic stroke.' });
+  complete(1003, t, 'IMPS7720456613', 'Handed over at Jadcherla school with headmaster and committee present.');
+
+  t = ago(120 * DAY);
+  raise('B. Srinivas', t, { category: 'Education', title: 'Higher Education Aid', beneficiary: 'B. Akhil', relation: 'Son', amount: 55000, description: 'Engineering first-year fee after merit admission at JNTU Hyderabad.', docs: [['Fee_Receipt.svg', DOCS.education]] });
+  complete(1004, t, 'NEFT8834120956', 'Cheque handed over at Wyra with Khammam district PRTU committee members.');
+
+  t = ago(40 * DAY);
+  raise('Ramesh Babu', t, { category: 'Medical', title: 'Heart Surgery', beneficiary: 'Ramesh Babu', relation: 'Self', amount: 45000, description: 'Coronary bypass surgery at NIMS Hyderabad with post-operative care.', docs: [['NIMS_Estimate.svg', DOCS.hospital]] });
+  approve(1005, t + 2 * HOUR, 'M002', 'Verified hospital estimate.');
+  votes(1005, 34, 4, 2, t + 5 * HOUR);
+  act('M001', { type: 'expirePolls' }, t + 2 * HOUR + 3 * DAY + 1);
+  sanction(1005, t + 4 * DAY);
+  disburse(1005, ago(3 * DAY), 'Bank Transfer', 'NEFT6341908274');
+
+  t = ago(12 * DAY);
+  raise('K. Ramesh', t, { category: 'Accident', title: 'Accident Support', beneficiary: 'K. Ramesh', relation: 'Self', amount: 30000, description: 'Two-wheeler accident on the way to school; fracture surgery and recovery.', docs: [['Discharge_Summary.svg', DOCS.accident]] });
+  approve(1006, t + 3 * HOUR);
+  votes(1006, 29, 6, 4, t + 6 * HOUR);
+  act('M001', { type: 'expirePolls' }, t + 3 * HOUR + 3 * DAY + 1);
+  act('M002', { type: 'sanction', caseId: caseId(1006), expectedStatus: 'sanction' }, ago(2 * DAY));
+
+  t = ago(4 * DAY + 6 * HOUR);
+  raise('M. Kavitha', t, { category: 'Medical', title: 'Medical Aid', beneficiary: 'M. Kavitha', relation: 'Self', amount: 45000, description: 'Emergency knee ligament surgery and post-op physio recovery.' });
+  approve(1007, t + 2 * HOUR, 'M002', 'Verified hospital admission details.');
+  votes(1007, 8, 12, 4, t + 3 * HOUR, ['M007', 'M001']);
+  close(1007, ago(2 * DAY + 8 * HOUR), 'M003');
+  act('M005', { type: 'requestEvidence', caseId: caseId(1007), expectedStatus: 'review', message: 'Please upload the hospital estimate and admission slip so members can vote again.' }, ago(2 * DAY + 4 * HOUR));
+  // Poll #2 opened so that 1d 14h remain now.
+  act(byName('M. Kavitha'), { type: 'submitEvidence', caseId: caseId(1007), expectedStatus: 'evidence', note: 'Hospital estimate and admission slip from Gandhi Hospital attached.', documents: [{ name: 'Hospital_Estimate.svg', dataUrl: DOCS.hospital }, { name: 'Admission_Slip.svg', dataUrl: DOCS.accident }] }, now - 3 * DAY + (DAY + 14 * HOUR));
+  votes(1007, 30, 5, 3, now - 30 * HOUR, ['M007', 'M001']);
+
+  t = ago(2 * DAY);
+  raise('B. Suresh', t, { category: 'Natural calamity', title: 'Flood Relief', beneficiary: 'B. Suresh', relation: 'Self', amount: 35000, description: 'House damaged in the Narsapur floods; roof and wall repair needed.' });
+  approve(1008, t + HOUR, 'M003');
+  votes(1008, 9, 14, 3, t + 2 * HOUR, ['M007']);
+  close(1008, ago(DAY), 'M002');
+
+  raise('K. Padma', ago(30 * HOUR), { category: 'Education', title: 'Education Aid', beneficiary: 'K. Sravya', relation: 'Daughter', amount: 25000, description: 'School fee and hostel charges for daughter entering intermediate.', docs: [['School_Fee_Invoice.svg', DOCS.education], ['Admission_Letter.svg', DOCS.education]] });
+
+  raise('Prakash Naidu', ago(28 * HOUR), { category: 'Marriage', title: "Daughter's Marriage", beneficiary: 'P. Keerthi', relation: 'Daughter', amount: 20000, description: 'Support for daughter’s marriage expenses at Warangal.' });
+  approve(1010, ago(27 * HOUR));
+  votes(1010, 6, 9, 2, ago(26 * HOUR), ['M007']);
+  close(1010, ago(20 * HOUR), 'M003');
+  act('M005', { type: 'requestEvidence', caseId: caseId(1010), expectedStatus: 'review', message: 'Please upload the wedding invitation and venue booking receipt so members can review in Poll #2.' }, ago(18 * HOUR));
+
+  raise('D. Sujatha', ago(26 * HOUR), { category: 'Death / Funeral', title: 'Funeral Support', beneficiary: 'D. Venkat Reddy', relation: 'Spouse', amount: 30000, description: 'Sudden loss of spouse; funeral and immediate household support.' });
+  approve(1011, ago(25 * HOUR), 'M003');
+  votes(1011, 24, 3, 2, ago(24 * HOUR), ['M007']);
+  close(1011, ago(22 * HOUR), 'M002');
+  act('M002', { type: 'sanction', caseId: caseId(1011), expectedStatus: 'sanction' }, ago(20 * HOUR));
+  act('M003', { type: 'sanction', caseId: caseId(1011), expectedStatus: 'sanction' }, ago(19 * HOUR));
+
+  raise('T. Mallesh', ago(10 * HOUR), { category: 'Other', title: 'House Repair Loan', beneficiary: 'T. Mallesh', relation: 'Self', amount: 80000, description: 'Request for funds to renovate the family house before the festival.' });
+  act('M003', { type: 'reject', caseId: caseId(1012), expectedStatus: 'awaiting_approval', reason: 'Home renovation is outside the welfare categories covered by the fund.' }, ago(8 * HOUR));
+
+  if (status(1007) !== 'voting' || status(1005) !== 'handover' || status(1011) !== 'disbursement') throw new Error('Seed lifecycle drifted');
+  db.ledger.sort((a, b) => a.timestamp - b.timestamp);
   return db;
 }

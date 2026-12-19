@@ -1,17 +1,8 @@
-# Dependencies & build output
 node_modules/
 dist/
-.vercel/
-
-# Environment & logs
+*.tsbuildinfo
+.claude/
 .env
 .env.*
-!.env.example
-*.log
-npm-debug.log*
-
-# Editor & OS files
 .DS_Store
 Thumbs.db
-.vscode/
-.idea/

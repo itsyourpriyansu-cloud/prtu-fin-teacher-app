@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 440" width="640" height="440">
+  <rect width="640" height="440" fill="#EFF0F2"/>
+  <rect x="44" y="24" width="552" height="392" rx="14" fill="#FFFFFF" stroke="#E2E5EA" stroke-width="2"/>
+  <rect x="44" y="24" width="552" height="72" rx="14" fill="#000505"/>
+  <rect x="44" y="76" width="552" height="20" fill="#000505"/>
+  <circle cx="88" cy="60" r="18" fill="#FF7800"/>
+  <path d="M88 50v20M78 60h20" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"/>
+  <text x="120" y="56" font-family="Inter, system-ui, sans-serif" font-size="18" font-weight="700" fill="#FFFFFF">SIDDIPET CARDIAC &amp; MULTI-SPECIALTY HOSPITAL</text>
+  <text x="120" y="76" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#A1A1AA">ESTIMATE OF TREATMENT COST · REG. NO. TS/MED/2026/4812</text>
+  <text x="72" y="130" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="600" fill="#858283">PATIENT NAME</text>
+  <text x="72" y="150" font-family="Inter, system-ui, sans-serif" font-size="15" font-weight="700" fill="#000505">Ramesh Babu (Spouse of M. Kavitha)</text>
+  <text x="410" y="130" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="600" fill="#858283">DATE ISSUED</text>
+  <text x="410" y="150" font-family="Inter, system-ui, sans-serif" font-size="15" font-weight="700" fill="#000505">16 Dec 2026</text>
+  <line x1="72" y1="170" x2="568" y2="170" stroke="#E5E7EB" stroke-width="1.5"/>
+  <text x="72" y="198" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700" fill="#858283">DESCRIPTION</text>
+  <text x="568" y="198" text-anchor="end" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700" fill="#858283">ESTIMATED (INR)</text>
+  <text x="72" y="232" font-family="Inter, system-ui, sans-serif" font-size="14" fill="#18181B">1. Emergency Cardiac Surgical Procedure</text>
+  <text x="568" y="232" text-anchor="end" font-family="Inter, system-ui, sans-serif" font-size="14" font-weight="600" fill="#000505">₹28,000</text>
+  <text x="72" y="264" font-family="Inter, system-ui, sans-serif" font-size="14" fill="#18181B">2. ICU &amp; Post-Operative Care (4 Days)</text>
+  <text x="568" y="264" text-anchor="end" font-family="Inter, system-ui, sans-serif" font-size="14" font-weight="600" fill="#000505">₹11,500</text>
+  <text x="72" y="296" font-family="Inter, system-ui, sans-serif" font-size="14" fill="#18181B">3. Diagnostics, Labs &amp; Consumables</text>
+  <text x="568" y="296" text-anchor="end" font-family="Inter, system-ui, sans-serif" font-size="14" font-weight="600" fill="#000505">₹5,500</text>
+  <line x1="72" y1="316" x2="568" y2="316" stroke="#E5E7EB" stroke-width="1.5"/>
+  <text x="72" y="348" font-family="Inter, system-ui, sans-serif" font-size="15" font-weight="700" fill="#000505">TOTAL ESTIMATED ASSISTANCE</text>
+  <text x="568" y="348" text-anchor="end" font-family="Inter, system-ui, sans-serif" font-size="20" font-weight="700" fill="#000505">₹45,000</text>
+  <rect x="72" y="368" width="168" height="28" rx="14" fill="#E6F9F1"/>
+  <text x="156" y="386" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700" fill="#018F58">✓ HOSPITAL VERIFIED</text>
+  <text x="568" y="386" text-anchor="end" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#858283">Authorized Medical Officer</text>
+</svg>
